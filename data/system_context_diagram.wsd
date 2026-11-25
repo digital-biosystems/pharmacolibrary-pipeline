@@ -1,0 +1,104 @@
+@startuml system_context_diagram
+skinparam actorStyle awesome
+<style>
+arrow {
+  LineStyle 10-5
+  HorizontalAlignment right
+}
+actor {
+      FontSize: 12;      
+      BackGroundColor: #9fd5f5;
+      HorizontalAlignment center;
+    }
+</style>
+actor User [
+    <b>User</b>
+    ....
+    <<human>>    
+    A user of the Pharmacolibrary system
+]
+
+actor Scholar [
+<b>Scholar</b>
+....
+<<agent>>
+reads the scientific
+paper and extracts study 
+data and results
+]
+actor Engineer [
+    <b>Engineer</b>
+    ....
+    <<agent>> 
+    constructs PK models
+    and executes PK simulations
+]
+actor Reviewer [
+    <b>Reviewer</b>
+    ....
+    <<agent>>
+    reviews PK simulation
+    results and compares
+    them with study data
+]
+actor Optimizer [
+    <b>Optimizer</b>
+    ....
+    <<agent>>
+    searches task settings
+    to produce simulation
+    results close to
+    study data (optional)
+]
+package "Pharmacolibrary System" {
+component scholarc [
+    Full paper extractor service
+    ....
+    <<system>>
+    A system that extracts PK study 
+    data, tables, figures and results 
+    from scientific papers
+]
+
+
+component pkmodelc [
+    PK model construction and simulation service
+    ....
+    <<system>>
+    constructs PK models 
+    and executes PK simulations
+]
+}
+
+component visionllmservice [
+    Vision-LLM service
+    ....
+    <<system>>
+    provides vision LLM 
+    capabilities to support 
+    data extraction 
+    from figures
+]
+
+component textllmservice [
+    Text-LLM service
+    ....
+    <<system>>
+    provides text LLM 
+    capabilities to support
+    data extraction 
+    from text and tables
+]
+
+User--> "Pharmacolibrary System" : uses
+
+Scholar --> scholarc : extracts PK study data 
+Engineer -u-> pkmodelc : constructs PK models\n and executes PK simulations
+Reviewer --> pkmodelc : reviews PK simulation results
+Optimizer -u-> visionllmservice : optimizes settings to align\n simulations with study data
+Optimizer -u-> textllmservice : optimizes settings to align\n simulations with study data
+
+scholarc --> visionllmservice : extract\n relevant data\n from figures and tables
+scholarc --> textllmservice : extract\n relevant data\n   from text
+
+@enduml

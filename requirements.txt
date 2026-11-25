@@ -1,0 +1,24 @@
+FMPy>=0.3.22
+ipykernel
+ipython
+ipython_pygments_lexers
+ipywidgets
+plotly
+matplotlib
+numpy
+pandas
+ollama>=0.4
+openai
+anthropic
+optuna
+pydantic>=2
+Flask>=3.0,<4
+pdfplumber
+pymupdf
+Pillow
+requests
+pyyaml
+simplesbml   # optional: SBML export (export.sbml); pulls python-libsbml
+neo4j        # optional: export.neo4j and the evidence graph (export.graph_sync), only with a configured graph
+pint
+pyahocorasick            # scripts/data/fetch-pubchem.sh: the PubChem subset cut

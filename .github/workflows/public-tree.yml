@@ -1,0 +1,13 @@
+name: Public tree check
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  public-tree:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/ops/check-public-tree.py

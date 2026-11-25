@@ -1,0 +1,175 @@
+# Generated knowledgebase (rebuild with build_drug_kb.py --clean)
+*.pdf
+obsolete
+knowledgebase
+# the local KB data frozen when it moved to a shared folder (scripts/ops/kb-to-share.sh)
+knowledgebase.local-backup-*/
+knowledgebase_restricted
+/pharmacolibrary.local.json
+/.config/pharmacolibrary/
+**/.ipynb_checkpoints/
+benchmark/
+backup/
+docs/drugs/
+clauderesume.sh
+
+# Jupyter artefacts
+.ipynb_checkpoints/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.vscode/
+venv/
+
+# Python packaging artifacts (package is run in-place via `python -m pharmacolibrary.<module>`)
+*.egg-info/
+*.egg
+.eggs/
+build/
+dist/
+
+# Runtime logs
+*.log
+logs/
+# sidecar pid files written by scripts/lib/run_logged.sh (no trailing comments:
+# gitignore treats them as part of the pattern)
+*.log.pid
+
+# --compare-fixtures scratch: a throwaway live re-derivation of the frozen fixtures
+
+# RAG vector store (rebuildable from sources)
+knowledgebase/.chroma/
+
+# Modelica library — lives in its own repository (Pharmacolibrary).
+# This repo carries no copy. Point PHARMACOLIBRARY_MO at the checkout's
+# Pharmacolibrary/package.mo, or set "modelica_library" in pharmacolibrary.local.json
+# (paths.modelica_library_paths).
+
+# generated Modelica library output (build artifact)
+models_generated/
+
+# vendored-at-fetch-time OSP reference pkml files (GPLv2, not redistributed)
+pharmacolib/export/templates/pkml/_osp_reference/
+scholar-dg-*.log
+scholar-dg-*.log.pid
+
+# docs caches: mtime-keyed, rebuilt on demand. docs/.index.json is NOT here — it is the
+# entry store the panel pages cannot be rebuilt without.
+docs/.ledger.json
+docs/.atc_index.json
+# generated docs trees: docs/atc alone is ~3 MB of markdown rewritten on every full build,
+# so tracking them would churn history for no review value.
+docs/all/
+docs/atc/
+
+# JS component sources and the bundle built FROM them. docs_components/ is a node_modules +
+# dist tree (307 MB, ~27k files) and docs/assets/js/dbs-bundle.js is its 8.9 MB output — both
+# rebuildable, neither reviewable. docs/ itself stays partly tracked, so these are named
+# explicitly rather than ignoring the directory.
+docs_components/
+# The directory's CONTENTS, not the directory: git cannot re-include a file whose parent
+# directory is itself ignored, and the two negations below depend on that distinction.
+docs/assets/js/*
+# ...except the two the Simulation tab depends on. Unlike dbs-bundle.js these are small
+# (~400 kB together), are an INPUT the docs build publishes to the site, and without them a
+# fresh clone would render every Simulation tab as a <dbs-fmusim> element that never
+# upgrades — silently, with no error. Same footing as the tracked WebAssembly template
+# builds in docs/assets/fmu/. Source: dbs-components' `npm run build` (dist/).
+!docs/assets/js/dbs-shared.js
+!docs/assets/js/dbs-fmusim.js
+# ...and the /sites page's own code (hand-written here, not a build output)
+!docs/assets/js/pk-sites.js
+# ...and the Query chat's (hand-written): the question reader, the in-browser model, the simulator
+!docs/assets/js/pk-ask.js
+!docs/assets/js/pk-ask-llm.js
+!docs/assets/js/pk-sim.js
+# a point-in-time copy of docs/, not an input to anything
+docs_backup/
+# captured run output
+run_selected.out
+
+# The site and frontend live in ../pharmacolibrary-docs. Keep the generator's authored
+# docs/README.md, but ignore content accidentally generated into this repository.
+docs/_sidebar.md
+docs/.index.json
+docs/drugs/
+docs/dbs/
+docs/ddd/
+docs/dph/
+docs/dse/
+docs/toxins/
+
+# Local data: use directory rules; do not ignore data/ wholesale.
+# Bulk source datasets live in knowledgebase/inputs/ and are covered by the KB rule.
+# RAG index: derived from the KB, rebuilt by pharmacolib.rag.chunk.
+/data/rag/
+
+# Derived caches (rebuilt from knowledgebase/inputs; DrugBank content stays local)
+/data/derived/
+
+# Run logs and scratch state: ignore whole directories, not selected extensions.
+# Run records, queues, findings bundles and one-off analysis outputs are per machine: another
+# checkout rewrites them for its own runs, so they are not shared through git. Only
+# cloudflare_hosts.yaml stays tracked (its seeded hosts have no copy in the code yet).
+/data/runs/*.json
+/data/runs/.*
+/data/runs/*.tsv
+/data/runs/panels-compare.py
+/data/runs/findings/
+/data/runs/ddd-reextract/
+/data/runs/release-rerun/
+/data/runs/unit_census/
+/data/runs/graph/
+/data/runs/traces/
+/data/runs/.runtime/
+/data/runs/.tmp/
+
+# Host claims and per-label leases are machine-local, not durable run history.
+/data/runs/.hosts/
+/data/runs/.job-locks/
+
+# session watcher state (scratchpad survivor)
+/data/runs/.watch/
+
+# Query-chat evaluation reports and the browser state of the evaluation: written by
+# docs.query_eval on each machine.
+/data/eval/
+
+# copies of benchmark/ overlays (benchmark-rerun3/r1..r3 …): the same per-model KB trees,
+# figures cut from papers included, ignored for the same reason benchmark/ is
+benchmark-*/
+# rotated / renamed run logs (dg-queue.log.1705, scholar-*.log.429, *.log.stopped …) — logs, like *.log
+*.log.*
+# pid files of detached jobs (disk-watchdog.pid …)
+*.pid
+
+# The same top-level paths WITHOUT a trailing slash: `dir/` matches a directory only, so a symlink
+# of that name (a helper git worktree links them to the main tree) was not ignored, `git add -A`
+# committed it, and the next pull replaced the real directory with the link (2026-11-21); on any
+# other checkout the absolute /home/... target was broken ("mkdir logs: File exists" on WSL).
+# They are per-machine: scripts/ops/local-dirs.sh creates them (directories or links).
+/logs
+/benchmark
+/build
+/data/derived
+/data/inputs/clinpgx
+
+# per-machine agent memory (internal notes about one user and one checkout)
+/.claude/agent-memory/
+
+# the regression test KB is built from the real knowledgebase (build_test_kb.py); only the authored truth is tracked
+/data/truth/**
+!/data/truth/**/
+!/data/truth/**/_truth_*.yaml
+
+# WHO ATC/DDD snapshots are third-party data: regenerate with `python -m pharmacolib.inputs.download --source atc`
+# (paths.who_atc_csv finds the newest one); the scraper copies each snapshot to /data/inputs/ as well
+/data/inputs/atc_codes/output/
+/data/inputs/WHO_ATC-DDD_*.csv
+# LLM-generated ADME site annotations: a cache the Sites page uses when present (adme_text_llm rebuilds it)
+/data/adme/
+# ad-hoc re-run lists are per machine
+/data/inputs/drug_groups_rerun.yaml

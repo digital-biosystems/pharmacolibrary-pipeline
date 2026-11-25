@@ -1,0 +1,24 @@
+.bench-form { display:flex; flex-wrap:wrap; align-items:flex-end; gap:14px 18px; padding:0 18px 16px; }
+.bench-form fieldset { border:0; margin:0; padding:0; flex:1 1 100%; }
+.bench-form legend { font-size:12px; font-weight:700; margin-bottom:6px; }
+.bench-boxes { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:13px; }
+.bench-boxes label { display:inline-flex; align-items:center; gap:5px; }
+.bench-form > label, .bench-filters label, .panel-heading > label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; }
+.bench-filters { display:flex; gap:12px; }
+.bench-status { margin:0 18px 14px; padding:10px 12px; border-radius:6px; background:#fff4d6; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap; max-height:260px; overflow:auto; }
+.bench-page td.n, .bench-page th.n { text-align:right; font-variant-numeric:tabular-nums; }
+.bench-page .delta-up { color:#247448; } .bench-page .delta-down { color:var(--red); }
+.badge.regressed, .badge.failed { background:#fde9e5; color:var(--red); }
+.badge.improved { background:#e2f3e9; color:#247448; }
+.badge.baseline { background:#e9eefb; color:#405da4; }
+.badge.truth-changed { background:#fff4d6; color:var(--amber); }
+.bench-charts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr)); gap:16px; padding:0 18px 8px; }
+.bench-chart { margin:0; min-width:0; }
+.bench-chart figcaption { font-size:12px; font-weight:700; margin-bottom:6px; }
+.bench-chart svg { width:100%; height:auto; display:block; }
+.bench-chart svg text { font-size:10px; fill:var(--muted); }
+.bench-chart .grid { stroke:var(--line); }
+.bench-chart .truth { stroke:var(--amber); stroke-dasharray:4 3; }
+.bench-legend { display:flex; flex-wrap:wrap; gap:6px 16px; padding:4px 18px 16px; font-size:12px; }
+.bench-legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; background:var(--c); vertical-align:-1px; }
+.bench-page .empty-chart { padding:28px 0; text-align:center; color:var(--muted); font-size:13px; }

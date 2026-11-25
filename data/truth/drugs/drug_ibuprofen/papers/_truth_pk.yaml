@@ -1,0 +1,92 @@
+# _truth_pk.yaml — HAND-CURATED popPK ground truth. The pipeline NEVER writes this.
+# Match key is parameter_id (Q-code); Q900 rows keyed by (parameter_id, symbol).
+Asif_2025:
+  compound: ibuprofen
+  expected: none
+  reason: 'Clinical-outcome paper on standard vs high-dose ibuprofen for PDA closure
+    in neonates — reports exposure/outcome metrics (AUC, closure rate, ligation, feeding
+    intolerance, GI bleeding) but NO distribution volume and NO clearance/elimination.
+    Not a compartmental popPK model even though popPK is mentioned. The pipeline must
+    REJECT it (validate C0b: no disposition core → provisional_status=rejected), so
+    nothing is extracted for scoring.
+
+    '
+  params: []
+Brown_1998::ibu05:
+  compound: ibuprofen
+  params:
+  - parameter_id: Q76
+    name: Vd/F
+    value: '0.16'
+    value_kind: scalar
+    unit: L/kg
+  - parameter_id: Q27
+    name: CLp/F
+    value: '0.08'
+    value_kind: scalar
+    unit: L/kg/hr
+  - parameter_id: Q17
+    name: AUC0-inf
+    value: '71.05'
+    value_kind: scalar
+    unit: ug/ml*hr
+  - parameter_id: Q83
+    name: tlag
+    value: '0.31'
+    value_kind: scalar
+    unit: hr
+  - parameter_id: Q49
+    name: ka
+    value: '7.75'
+    value_kind: scalar
+    unit: hr-1
+  - parameter_id: Q47
+    name: beta
+    value: '0.57'
+    value_kind: scalar
+    unit: hr-1
+  - parameter_id: Q57
+    name: T1/2
+    value: '1.44'
+    value_kind: scalar
+    unit: hr
+  population: IBU05(5 mg/kg)
+Brown_1998::ibu10:
+  compound: ibuprofen
+  params:
+  - parameter_id: Q83
+    name: tlag
+    value: '0.29'
+    value_kind: scalar
+    unit: hr
+  - parameter_id: Q49
+    name: ka
+    value: '8.22'
+    value_kind: scalar
+    unit: hr-1
+  - parameter_id: Q76
+    name: Vd/F
+    value: '0.22'
+    value_kind: scalar
+    unit: L/kg
+  - parameter_id: Q27
+    name: Clp/F
+    value: '0.11'
+    value_kind: scalar
+    unit: L/kg/hr
+  - parameter_id: Q47
+    name: beta
+    value: '0.57'
+    value_kind: scalar
+    unit: hr-1
+  - parameter_id: Q57
+    name: T1/2
+    value: '1.37'
+    value_kind: scalar
+    unit: hr
+  - parameter_id: Q17
+    name: AUC0-inf
+    value: '104.99'
+    value_kind: scalar
+    unit: ug/ml*hr
+  population: IBU10

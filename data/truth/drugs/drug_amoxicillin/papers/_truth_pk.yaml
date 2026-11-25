@@ -1,0 +1,266 @@
+# _truth_pk.yaml — HAND-CURATED popPK ground truth. The pipeline NEVER writes this.
+# Match key is parameter_id (Q-code); Q900 rows keyed by (parameter_id, symbol).
+Baklouti_2026:
+  compound: amoxicillin
+  note: 'Rate-constant-parameterized model with a milk compartment. Milk is AMOUNT-ONLY:
+    Vmilk is not reported in the paper (author set Vmilk = V/F arbitrarily), so milk
+    concentration is not independently identifiable — only milk amount. Kmilk = plasma->milk
+    transfer (k12-type), Kmilk_e = elimination out of the milk compartment (peripheral
+    output rate).
+
+    '
+  params:
+  - parameter_id: Q49
+    name: ka
+    value: 0.17
+    value_kind: scalar
+  - parameter_id: Q76
+    name: V/F
+    value: 82.38
+    value_kind: scalar
+  - parameter_id: Q47
+    name: Ke
+    value: 0.31
+    value_kind: scalar
+  - parameter_id: Q301
+    name: Kmilk
+    value: 0.028
+    value_kind: scalar
+  - parameter_id: Q346
+    name: Kmilk_e
+    value: 0.33
+    value_kind: scalar
+Albanell-Fernández_2025:
+  compound: amoxicillin
+  expected: none
+  role: coadministration_covariate
+  modelled_drug: vancomycin
+  reason: 'A review/model of vancomycin, gentamicin and amikacin in neonates — NOT
+    amoxicillin. Screen must reject it (off-target, different drug); no amoxicillin
+    disposition parameters are reported. Any CL/V it produces are another drug''s,
+    mis-attributed.
+
+    '
+  params: []
+Zhang_2025:
+  compound: amoxicillin
+  expected: none
+  role: coadministration_covariate
+  modelled_drug: imipenem
+  reason: 'A review/model of imipenem
+
+    '
+  params: []
+Keij_2023:
+  compound: amoxicillin
+  note: 'Neonatal amoxicillin popPK. CL and V are each DEFINED BY a covariate equation
+    (allometric + maturation on CL, allometric on V). The typical-value terms (TVCL,
+    TVV1) and the covariate coefficients (θPNA, θGA) are the reported numbers — they
+    are the equation variables, held in Q900 rows. The structural CL (Q22) and V (Q61)
+    carry the verbatim equation and value=null; the paper''s individual-level symbols
+    are Cl and VA. Numerically resolving VA = TVV1*(BW/70)^1 (a product) or any additive/sum
+    form is left to the engineer, never computed by interpret.
+
+    '
+  params:
+  - parameter_id: Q49
+    name: ka
+    value: '0.085'
+    unit: h−1
+    value_kind: scalar
+  - parameter_id: Q22
+    name: CL
+    label_verbatim: Cl
+    unit: L/h
+    value: null
+    value_kind: equation
+    equation: TVCL*(BW/70)^0.75*(PNA/6.8)^θPNA*(GA/35.8)^θGA
+    equation_refs:
+    - TVCL
+    - BW
+    - PNA
+    - GA
+    - θPNA
+    - θGA
+  - parameter_id: Q61
+    name: V
+    label_verbatim: VA
+    unit: L
+    value: null
+    value_kind: equation
+    equation: TVV1*(BW/70)^1.00
+    equation_refs:
+    - TVV1
+    - BW
+  - parameter_id: Q900
+    symbol: TVCL
+    value: '3.22'
+    unit: L/h
+    role_hint: typical_value
+    appears_in:
+    - Q22
+  - parameter_id: Q900
+    symbol: TVV1
+    value: '43'
+    unit: L
+    role_hint: typical_value
+    appears_in:
+    - Q61
+  - parameter_id: Q900
+    symbol: θPNA
+    value: '0.357'
+    role_hint: coefficient
+    covariate: PNA
+    appears_in:
+    - Q22
+  - parameter_id: Q900
+    symbol: θGA
+    value: '2.37'
+    role_hint: coefficient
+    covariate: GA
+    appears_in:
+    - Q22
+  - parameter_id: Q40
+    name: F
+    value: '0.873'
+    value_kind: scalar
+  covariate_definitions:
+    BW:
+      meaning: body weight
+      unit: kg
+      center: 70
+    PNA:
+      meaning: postnatal age
+      unit: days
+      center: 6.8
+    GA:
+      meaning: gestational age
+      unit: weeks
+      center: 35.8
+Dubbelboer_2025:
+  compound: amoxicillin
+  population: healthy cats
+  note: 'SCAFFOLDED FROM TABLE 2 — REVIEW BEFORE TRUSTING. Veterinary (feline) study:
+    six healthy cats, amoxicillin given IV, PO and SC; Monolix NLME. Table 2 is the
+    COMPARTMENTAL (final popPK) table — a three-compartment model — and is the only
+    table that belongs in this truth. Table 1 is the per-cat NON-COMPARTMENTAL analysis
+    and was deliberately removed (it produced the bogus ::cat_1..::cat_6 population
+    split). Values below are the "Typical value" column verbatim; R.S.E. and I.I.V.
+    columns are not curated.
+
+    THREE OPEN ITEMS FOR THE CURATOR:
+
+    (1) ROUTE-DUPLICATED PARAMETERS. tlag, ka and F are each reported TWICE — once
+    for PO and once for SC. The schema has no route field and eval_truth._pkey keys
+    a non-Q900 record by (parameter_id, "") alone, so the two rows of each pair COLLAPSE
+    onto one scoring key and only the LAST one counts. They are ordered PO-last here,
+    so the PO row is what is scored and the SC row is documentation only. Decide whether
+    to (a) keep it this way, (b) drop the SC rows, or (c) add a route discriminator
+    to the truth schema and to _pkey.
+
+    (2) Q1 vs Q2. Q1 (V1<->V2) is Q30 and Q2 (V1<->V3) is authored as Q99 per the
+    ontology. scholarv2.link_parameter has a special_case that maps the label "Q 2"
+    to Q30, so extraction currently emits Q30 for BOTH — Q99 is unreachable by label
+    linking. Authored as the ontology says; expect Q99 to score as a miss until the
+    linker is fixed.
+
+    (3) ka_po SEX COVARIATE. Sex is a covariate on ka after PO dosing; Table 2 gives
+    the coefficient for "male" as -1.7 and the text says ka_po was 0.34 1/h WITHOUT
+    the covariate. The covariate equation itself is a figure/equation image that was
+    never extracted, so Q49 is authored as the plain reported typical value (0.6)
+    plus a Q900 coefficient row, NOT as a value_kind=equation record like Keij_2023.
+    If you want the equation form, Monolix''s default for a categorical covariate on
+    a lognormal parameter is ka = ka_pop*exp(theta_sex_male*I{sex=male}) (giving 0.6*exp(-1.7)
+    = 0.11 1/h for males) — but that form is INFERRED, not printed in the paper.
+
+    NOT CURATED: the residual error parameter (0.11). scholarv2 records residual error
+    in the model''s `residual_error` block, which eval_truth does not score, so a Q315/Q316
+    row here would be a guaranteed false negative.
+
+    '
+  params:
+  - parameter_id: Q63
+    name: V1
+    label_verbatim: V 1
+    value: '0.12'
+    value_kind: scalar
+    unit: L/kg
+  - parameter_id: Q64
+    name: V2
+    label_verbatim: V 2
+    value: '0.092'
+    value_kind: scalar
+    unit: L/kg
+  - parameter_id: Q77
+    name: V3
+    label_verbatim: V 3
+    value: '0.021'
+    value_kind: scalar
+    unit: L/kg
+  - parameter_id: Q22
+    name: CL
+    label_verbatim: Cl
+    value: '0.18'
+    value_kind: scalar
+    unit: L/kg/h
+  - parameter_id: Q30
+    name: Q
+    label_verbatim: Q 1
+    value: '0.39'
+    value_kind: scalar
+    unit: L/kg/h
+  - parameter_id: Q99
+    name: Q2
+    label_verbatim: Q 2
+    value: '0.009'
+    value_kind: scalar
+    unit: L/kg/h
+  # --- route-duplicated pair: SC first (documentation), PO last (scored). See note (1).
+  - parameter_id: Q83
+    name: tlag
+    label_verbatim: T lagsc
+    value: '0.06'
+    value_kind: scalar
+    unit: h
+  - parameter_id: Q83
+    name: tlag
+    label_verbatim: T lagpo
+    value: '0.25'
+    value_kind: scalar
+    unit: h
+  - parameter_id: Q49
+    name: kabs
+    label_verbatim: K asc
+    value: '0.31'
+    value_kind: scalar
+    unit: 1/h
+  - parameter_id: Q49
+    name: kabs
+    label_verbatim: k apo
+    value: '0.6'
+    value_kind: scalar
+    unit: 1/h
+  - parameter_id: Q40
+    name: Fab
+    label_verbatim: F sc
+    value: '0.69'
+    value_kind: scalar
+  - parameter_id: Q40
+    name: Fab
+    label_verbatim: F oral
+    value: '33'
+    value_kind: scalar
+    unit: '%'
+  - parameter_id: Q900
+    symbol: theta_sex_male
+    label_verbatim: K apo_covariate sex “male”
+    value: '-1.7'
+    role_hint: coefficient
+    covariate: sex
+    appears_in:
+    - Q49
+  covariate_definitions:
+    sex:
+      meaning: sex of the cat (categorical; reference = female, coefficient given for
+        "male")
+      unit: categorical

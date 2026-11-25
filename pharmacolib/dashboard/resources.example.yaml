@@ -1,0 +1,68 @@
+# Copy to ~/.config/pharmacolibrary/dashboard/resources.yaml and edit the resource profiles.
+# Credential values are never stored here; environment variables or private files under
+# ~/.config/pharmacolibrary are read by the existing pipeline credential helpers.
+resources:
+  # Replace the placeholder and set enabled: true for your private worker.
+  - id: ollama-worker
+    name: Private Ollama worker
+    provider: ollama
+    endpoint: http://example.invalid
+    model: qwen3.8:27b-mtp-q8_0
+    vision_model: qwen3.8:27b-mtp-q8_0
+    xcheck_model: gpt-oss:120b
+    capacity: 1
+    allow_pool: false
+    enabled: false
+
+  - id: ollama-cloud
+    name: Ollama Cloud · public API
+    provider: ollama
+    endpoint: https://ollama.com
+    model: glm-5.3-flash
+    vision_model: glm-5.3-flash
+    requires_api_key: true
+    no_xcheck: true
+    external: true
+    capacity: 2
+    # Set true only if your network intercepts TLS and you knowingly accept skipped certificate checks.
+    insecure_ssl: false
+    enabled: true
+
+  - id: einfracz
+    name: e-INFRA CZ
+    provider: einfracz
+    endpoint: https://llm.ai.e-infra.cz/v1/
+    model: qwen3.8-27b
+    vision_model: qwen3.8-27b
+    xcheck_model: gpt-oss-120b
+    external: true
+    capacity: 4
+    enabled: true
+
+  - id: openai
+    name: OpenAI
+    provider: openai
+    endpoint: https://api.openai.com/v1
+    model: gpt-5.4-mini
+    vision_model: gpt-5.4-mini
+    no_xcheck: true
+    external: true
+    capacity: 2
+    enabled: true
+
+  # Example local Ollama:
+  # - id: ollama-local
+  #   name: Local Ollama
+  #   provider: ollama
+  #   endpoint: http://127.0.0.1:11434
+  #   model: qwen3.8:27b-q4_K_M
+  #   vision_model: qwen3.8:27b-q4_K_M
+  #   enabled: true
+  # Example corporate OpenAI-compatible API:
+  # - id: openai-compatible
+  #   name: Corporate OpenAI-compatible API
+  #   provider: openai
+  #   endpoint: https://example.invalid/v1/
+  #   model: your-model-id
+  #   credential_env: CORPORATE_LLM_API_KEY
+  #   enabled: true

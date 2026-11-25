@@ -1,0 +1,23 @@
+{
+ "CL_1": {"CL": "CL1"},
+ "CL_m1": {"CL": "CLm1"},
+ "CL_m2": {"CL": "CLm2"},
+ "Q12": {"CLa": "q12", "CLb": "q21"},
+ "Q13": {"CLa": "q13", "CLb": "q31"},
+ "Qf1": {"CLa": "q1_m11", "massRatio": "massRatio_m1"},
+ "Qf2": {"CLa": "q1_m21", "massRatio": "massRatio_m2"},
+ "Qm1_12": {"CLa": "qm11_m12", "CLb": "qm12_m11"},
+ "Qm1_13": {"CLa": "qm11_m13", "CLb": "qm13_m11"},
+ "Qm2_12": {"CLa": "qm21_m22", "CLb": "qm22_m21"},
+ "Qm2_13": {"CLa": "qm21_m23", "CLb": "qm23_m21"},
+ "central": {"V": "Vd1", "molarWeight": "MW"},
+ "central_M1": {"V": "Vd1m1", "molarWeight": "MW_m1"},
+ "central_M2": {"V": "Vd1m2", "molarWeight": "MW_m2"},
+ "periodicDose": {"Tlag": "Tlag", "ka": "ka"},
+ "peripheral": {"V": "Vd2", "molarWeight": "MW"},
+ "peripheral2": {"V": "Vd3", "molarWeight": "MW"},
+ "peripheral2_M1": {"V": "Vd3m1", "molarWeight": "MW_m1"},
+ "peripheral2_M2": {"V": "Vd3m2", "molarWeight": "MW_m2"},
+ "peripheral_M1": {"V": "Vd2m1", "molarWeight": "MW_m1"},
+ "peripheral_M2": {"V": "Vd2m2", "molarWeight": "MW_m2"}
+}

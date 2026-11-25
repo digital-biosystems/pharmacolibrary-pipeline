@@ -1,0 +1,96 @@
+# _truth_pd.yaml — HAND-CURATED PD ground truth. The pipeline NEVER writes this.
+# Key: {stem}::{response_abbrev}[::{population}]. Params match on parameter_id (Q-code);
+# record-level fields are scored only when present. `expected: none` marks a paper with
+# no PD model.
+#
+# Curated from the PDFs in this directory (2026-08-26).
+
+Asif_2025::PDA_Closure:
+  expected: none
+  reason: >
+    Retrospective cohort comparing standard- vs high-dose oral ibuprofen for PDA closure in
+    ELGANs. It reports EXPOSURE (AUC0-24 486/509, AUC0-72 1529/1510 ug*h/mL) and OUTCOME
+    FREQUENCIES (PDA closure 7/64% SD vs 2/16% HD, Table 2), and explores the exposure-response
+    link only with "a simple regression analysis" that yields no reported coefficient. No
+    effect model is fitted and no PD parameter (Emax/EC50/E0/slope) is reported anywhere; the
+    authors state the study "was not designed to address exposure-efficacy response (PDA
+    closure)". A binary clinical endpoint tabulated by dose group is not a PD model, so any
+    PD record for this paper is spurious.
+  params: []
+
+# Brown_1998 fits an INTEGRATED one-compartment PK + link (effect compartment) + sigmoid Emax
+# model, separately for each ibuprofen dose arm (IBU05 = 5 mg/kg, IBU10 = 10 mg/kg). The PD
+# estimates below are Table V. The acetaminophen (APAP) column of that table belongs to a
+# DIFFERENT DRUG and must never appear in ibuprofen's truth.
+#
+# Deliberately NOT curated:
+#   Effect T1/2 (1.75 / 2.15 hr, Table V) — ln2/ke0, derived; the only half-life Q-code (Q57)
+#     is the PK terminal elimination half-life, which this is not.
+#   Emax — not estimated: the paper defines it structurally as (37 C - Temp_i) per patient.
+#   Slope / cycle parameters (Tables VI, VII) — confounder functions of TIME (dC/hr, cycle
+#     phase/duration/amplitude), not concentration-effect terms. Q335 'slope' is the
+#     concentration-effect slope, so it would be the wrong code.
+#
+# NOTE: the pipeline emits ONE PD record per response ({stem}::{abbrev}) and cannot represent
+# a per-dose-arm split, so one of these two arms scores as a missed record by construction.
+# That gap is real and the truth records it rather than hiding it.
+
+Brown_1998::Temp::ibu05:
+  expected: params
+  population: IBU05 (5 mg/kg)
+  response:
+    abbrev: Temp
+    name: Rectal temperature
+    biomarker_id: B171
+  model_family: sigmoid_emax
+  template_id: PD_SigmoidEmax
+  effect_form: additive
+  effect_direction: inhibition
+  driver_kind: pk_record
+  pd_tier: descriptive
+  status: extracted
+  params:
+  - parameter_id: Q326
+    name: keo
+    value: '0.70'
+    value_kind: scalar
+    unit: hr-1
+  - parameter_id: Q321
+    name: EC50
+    value: '11.33'
+    value_kind: scalar
+    unit: ug/ml
+  - parameter_id: Q325
+    name: gamma
+    value: '3.97'
+    value_kind: scalar
+
+Brown_1998::Temp::ibu10:
+  expected: params
+  population: IBU10 (10 mg/kg)
+  response:
+    abbrev: Temp
+    name: Rectal temperature
+    biomarker_id: B171
+  model_family: sigmoid_emax
+  template_id: PD_SigmoidEmax
+  effect_form: additive
+  effect_direction: inhibition
+  driver_kind: pk_record
+  pd_tier: descriptive
+  status: extracted
+  params:
+  - parameter_id: Q326
+    name: keo
+    value: '0.57'
+    value_kind: scalar
+    unit: hr-1
+  - parameter_id: Q321
+    name: EC50
+    value: '12.83'
+    value_kind: scalar
+    unit: ug/ml
+  - parameter_id: Q325
+    name: gamma
+    value: '4.27'
+    value_kind: scalar

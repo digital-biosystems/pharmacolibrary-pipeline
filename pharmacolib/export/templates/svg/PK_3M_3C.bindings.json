@@ -1,0 +1,19 @@
+{
+ "CL_1": {"CL": "CL1"},
+ "CL_m1": {"CL": "CLm1"},
+ "CL_m2": {"CL": "CLm2"},
+ "Qc": {"CLa": "q21", "CLb": "q12"},
+ "Qhm1": {"CLa": "qm11_1", "CLb": "q1_m11"},
+ "Qhm2": {"CLa": "qm21_1", "CLb": "q1_m21"},
+ "Qm1": {"CLa": "qm12_m11", "CLb": "qm11_m12"},
+ "Qm2": {"CLa": "qm22_m21", "CLb": "qm21_m22"},
+ "Qp": {"CLa": "q32", "CLb": "q23"},
+ "central": {"V": "Vd2", "molarWeight": "MW"},
+ "central_M1": {"V": "Vd1m1", "molarWeight": "MW_m1"},
+ "central_M2": {"V": "Vd1m2", "molarWeight": "MW_m2"},
+ "hepatic": {"V": "Vd1", "molarWeight": "MW"},
+ "periodicDose": {"Tlag": "Tlag", "ka": "ka"},
+ "peripheral": {"V": "Vd3", "molarWeight": "MW"},
+ "peripheral_M1": {"V": "Vd2m1", "molarWeight": "MW_m1"},
+ "peripheral_M2": {"V": "Vd2m2", "molarWeight": "MW_m2"}
+}

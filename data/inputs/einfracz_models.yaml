@@ -1,0 +1,18 @@
+# einfraczmodels — the e-INFRA CZ models the periodic ddd benchmark runs
+# (scripts/eval/benchmark-periodic.sh) and benchmark-einfracz-all.sh reads.
+#
+# vision: whether the model reads images. A model without it reads the table images with
+# vision_fallback. Checked 2026-11-16 by sending each model a PNG with a number on it
+# (python -m pharmacolib.evaluation.periodic probe-vision): only gpt-oss-120b could
+# not read it. Re-run the probe when a model is added or e-INFRA changes a deployment.
+vision_fallback: qwen3.8-27b
+
+einfraczmodels:
+  - {model: gemma4,              vision: true}
+  - {model: deepseek-v4.1-flash, vision: true}
+  - {model: glm-5.3-flash,       vision: true}
+  - {model: kimi-k3.1-pro,       vision: true}
+  - {model: gpt-oss-120b,        vision: false}
+  - {model: mistral-medium-3.5,  vision: true}
+  - {model: qwen3.8-27b,         vision: true}
+  - {model: qwen3.8-flash-next,  vision: true}

@@ -1,0 +1,124 @@
+# Curated ground truth for allopurinol. Both papers model OXYPURINOL, the active
+# metabolite, so `compound` is oxypurinol rather than the parent — matching the
+# `measured_compound` the pipeline itself resolves.
+#
+# PD parameters are deliberately absent. Wen_2023 reports BLurate, Imax and IC50 in the
+# same table, but those are ontology category G11, which interpret routes to scholarpd;
+# putting them in a _truth_pk.yaml would score the PK model on parameters it never emits.
+# Between-subject variability, covariance, residual error and shrinkage are excluded too,
+# consistent with every other truth file here.
+Wright_2017:
+  compound: oxypurinol
+  params:
+  # Table 2, "Parameter estimates (RSE %)". Eq. 3 defines this as the APPARENT oral
+  # inter-dialytic clearance CL/Foxy at the reference person (FFM 70 kg, CLcr 6 L/h). Foxy
+  # is the fraction of the allopurinol dose reaching the circulation as oxypurinol — Wen_2023's
+  # fm — so this is the metabolite's fm-divided clearance (CL/fm), printed per standard size:
+  # Q375 CLm,norm/F (2026-10-02; was Q355 CLnorm/F, which read Foxy as a bioavailability).
+  - parameter_id: Q375
+    name: CLm,norm/F
+    value: '1.20'
+    value_kind: scalar
+    # Printed 'L/h/70 kg FFM/CLcr 6 L/h': the unit is L/h per 70 kg; WHICH 70 kg (fat-free
+    # mass) and the CLcr 6 L/h reference are the covariate centres below, not unit tokens.
+    unit: L/h/70 kg
+  # The dialytic clearance the Q356 row was added for: "set to be greater than zero during
+  # dialysis and set to zero during the inter-dialytic period".
+  - parameter_id: Q356
+    name: CL_HD
+    value: '8.23'
+    value_kind: scalar
+    unit: L/h
+  # Eq. 5: V/Foxy = θV x (TBW/70), i.e. the metabolite's fm-divided volume normalised to
+  # 70 kg TBW: Q376 Vm,norm/F (was Q353 Vnorm/F, see the clearance above).
+  - parameter_id: Q376
+    name: Vm,norm/F
+    value: '48.7'
+    value_kind: scalar
+    # Printed 'L/70 kg TBW': per 70 kg total body weight (TBW centre below).
+    unit: L/70 kg
+  - parameter_id: Q49
+    name: kabs
+    value: '0.941'
+    value_kind: scalar
+    unit: h-1
+  # Eq. 3: CL/Foxy = θCL x (CLcr/6)^θRFexp x (FFM/70)^0.75. θRFexp is the estimated
+  # exponent on renal function, so it is an equation variable, not a parameter in its
+  # own right.
+  - parameter_id: Q900
+    symbol: θRFexp
+    value: '0.54'
+    role_hint: coefficient
+    covariate: CLcr
+    appears_in:
+    - Q375
+  covariate_definitions:
+    CLcr:
+      meaning: creatinine clearance
+      unit: L/h
+      center: 6
+    FFM:
+      meaning: fat-free mass
+      unit: kg
+      center: 70
+    TBW:
+      meaning: total body weight
+      unit: kg
+      center: 70
+Wen_2023::base:
+  compound: oxypurinol
+  params:
+  # Table 2, "Base model" column. Both papers measure only the METABOLITE, so CL/fm and
+  # V/fm are apparent with respect to fm (the fraction of the allopurinol dose systemically
+  # available as oxypurinol) exactly as CL/F and V/F are apparent with respect to F. Those
+  # are the metabolite codes Q351/Q367, not the parent-drug Q27/Q76.
+  - parameter_id: Q351
+    name: CLm/F
+    value: '1'
+    value_kind: scalar
+    unit: L/h
+  - parameter_id: Q367
+    name: Vm/F
+    value: '47.7'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q305
+    name: kfm
+    value: '1.1'
+    value_kind: scalar
+    unit: 1/h
+  model_stage: base
+Wen_2023::final:
+  compound: oxypurinol
+  params:
+  - parameter_id: Q351
+    name: CLm/F
+    value: '1.05'
+    value_kind: scalar
+    unit: L/h
+  - parameter_id: Q367
+    name: Vm/F
+    value: '59.3'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q305
+    name: kfm
+    value: '1.1'
+    value_kind: scalar
+    unit: 1/h
+  # "Effects of covariates on CL/fm" in Table 2. The SLC22A12 rs505802 coefficient (+0.32 per
+  # T allele) is a PHARMACOGENETIC covariate and is curated once, in _truth_pgx.yaml
+  # (Wen_2023::SLC22A12, with the paper's equation); this record is the CC model.
+  - parameter_id: Q900
+    symbol: CrCL_std_power_on_CL
+    value: '0.45'
+    role_hint: coefficient
+    covariate: CrCL_std
+    appears_in:
+    - Q351
+  covariate_definitions:
+    CrCL_std:
+      meaning: creatinine clearance standardised to a 70 kg human
+      unit: mL/min
+      center: 100
+  model_stage: final

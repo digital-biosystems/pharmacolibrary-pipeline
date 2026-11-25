@@ -1,0 +1,73 @@
+# _truth_pgx.yaml — HAND-CURATED PGx ground truth. The pipeline NEVER writes this.
+# Key: {stem}::{gene} (the target Q-code is a scored FIELD, not part of the key).
+# Record-level fields are scored only when present. `expected: none` marks a gene
+# the paper does not report FOR THIS DRUG.
+#
+# Curated from Jung_2024.pdf (2026-09-01).
+#
+# Jung YS et al., CPT Pharmacometrics Syst Pharmacol 2024;13(1):29-40. CYP2C19 phenotype
+# (EM/IM/PM, assigned by genotyping every one of the 36 participants) was THE ONLY significant
+# covariate in the whole model: "The only significant covariate was the CYP2C19 phenotype in
+# fm1 and fm2" for the PK submodel, and "No significant covariates were found to affect the PDs
+# of clopidogrel" for the PD submodel.
+#
+# MECHANISM is formation, not clearance or transport: CYP2C19 governs the fraction of the dose
+# converted to the ACTIVE metabolite clopidogrel H4 in the hepatic compartment. It therefore
+# acts on fm (Q45) and applies_to pk. The clinical consequence the abstract states — "poor
+# metabolizers (PMs) of CYP2C19 exhibit diminished antiplatelet effects" — reaches PRU only
+# through the PK of H4, not through any PD parameter.
+#
+# THETA IS ON THE LOGIT SCALE, NOT FRACTIONAL. This differs from the other papers curated in
+# this KB (Vora_2021, Wen_2023), which parameterise the genotype effect as a fractional
+# multiplier. Here the Methods constrain fm1 and fm2 to (0,1) with a logit link, and Table 2's
+# coefficients are ADDITIVE SHIFTS on logit(fm), applied relative to EM:
+#
+#   fm1: logit(0.125) = -1.9459;  -1.9459 - 0.450 = -2.3959 -> invlogit = 0.083  (IM)
+#                                 -1.9459 - 0.996 = -2.9419 -> invlogit = 0.050  (PM)
+#   fm2: logit(0.960) =  3.1781;   3.1781 - 1.428 =  1.7501 -> invlogit = 0.852  (IM)
+#                                  3.1781 - 2.432 =  0.7461 -> invlogit = 0.678  (PM)
+#
+# which reproduces Table 3 exactly. The coefficients are curated AS THE PAPER REPORTS THEM
+# rather than converted to fractions, because they are the estimated quantities (they carry the
+# RSEs); the phenotype-specific fm values they imply are curated separately, in _truth_pk.yaml
+# under the Jung_2024::EM / ::IM / ::PM keys.
+#
+# EM is the reference category: it takes no shift, hence 0.0.
+#
+# TWO EFFECTS, ONE GENE RECORD. The paper estimates CYP2C19 effects on fm1 AND fm2; each is
+# an entry of `effects:` (target = the model's own symbol). `equation` is the model as the
+# Methods state it ("we assumed a logit-normal distribution for fm1 and fm2", the phenotype
+# shifting the logit) — the paper prints no formula, so it is written out here; TV is the
+# reference-phenotype (EM) value curated in _truth_pk.yaml. θ is what is scored; the equation
+# is evaluated by test_pgx_truth_consistency against the ::EM/::IM/::PM fm values in
+# _truth_pk.yaml.
+#
+# phenotype_system is CPIC: the paper classifies subjects as extensive / intermediate / poor
+# metabolizer from CYP2C19 genotype, which is the CPIC phenotype vocabulary (it uses the older
+# "extensive" rather than CPIC's current "normal", and Table 2's abbreviation list glosses IM
+# as "immediate metabolizer", plainly a typo for intermediate — the text and Table 3 use
+# intermediate throughout).
+
+Jung_2024::CYP2C19:
+  expected: theta
+  mechanism: formation
+  applies_to: pk
+  reference_category: EM
+  phenotype_system: CPIC
+  status: extracted
+  safety_flag: false
+  effects:
+  - target_parameter_id: Q45
+    target_symbol: fm1
+    equation: fm1 = invlogit(logit(TV) + theta)
+    theta:
+      EM: 0.0
+      IM: -0.450
+      PM: -0.996
+  - target_parameter_id: Q45
+    target_symbol: fm2
+    equation: fm2 = invlogit(logit(TV) + theta)
+    theta:
+      EM: 0.0
+      IM: -1.428
+      PM: -2.432

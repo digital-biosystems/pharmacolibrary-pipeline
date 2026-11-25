@@ -1,0 +1,53 @@
+biomarker_id,name,category,synonyms,unit_template,loinc,ncit,direction
+B1,serum uric acid,renal_metabolic,"[""SUA"", ""uric acid"", ""urate"", ""serum urate"", ""plasma uric acid"", ""s-urate"", ""plasma urate concentration"", ""plasma urate""]",mass/volume,3084-1,C61034,decrease_is_benefit
+B2,systolic blood pressure,cv_hemodynamic,"[""SBP"", ""systolic BP"", ""systolic pressure"", ""office SBP"", ""sitting SBP"", ""seated systolic blood pressure"", ""24-h SBP""]",pressure,8480-6,C25298,decrease_is_benefit
+B3,diastolic blood pressure,cv_hemodynamic,"[""DBP"", ""diastolic BP"", ""diastolic pressure"", ""sitting DBP"", ""seated diastolic blood pressure""]",pressure,8462-4,C25299,decrease_is_benefit
+B4,mean arterial pressure,cv_hemodynamic,"[""MAP"", ""mean arterial blood pressure""]",pressure,8478-0,C49679,decrease_is_benefit
+B5,heart rate,cv_hemodynamic,"[""HR"", ""pulse"", ""pulse rate""]",1/time,8867-4,C49677,
+B6,QT interval,cv_ecg,"[""QT"", ""QTc"", ""corrected QT interval"", ""QTcF"", ""QTcB""]",time,8634-8,C83501,decrease_is_benefit
+B7,fasting plasma glucose,metabolic_glycemic,"[""glucose"", ""blood glucose"", ""plasma glucose"", ""FPG"", ""fasting glucose""]",mass/volume,1558-6,C41376,decrease_is_benefit
+B8,HbA1c,metabolic_glycemic,"[""glycated haemoglobin"", ""glycated hemoglobin"", ""hemoglobin A1c"", ""A1C"", ""HbA1c""]",%,4548-4,C64849,decrease_is_benefit
+B9,LDL cholesterol,metabolic_lipid,"[""LDL-C"", ""LDL"", ""low-density lipoprotein cholesterol""]",mass/volume,13457-7,C105588,decrease_is_benefit
+B10,cardiac output,cv_hemodynamic,"[""CO"", ""cardiac output""]",volume/time,,C119246,increase_is_benefit
+B11,total peripheral resistance,cv_hemodynamic,"[""TPR"", ""SVR"", ""systemic vascular resistance"", ""peripheral resistance""]",pressure*time/volume,,C119248,decrease_is_benefit
+B12,stroke volume,cv_hemodynamic,"[""SV"", ""stroke volume""]",volume,,C94989,increase_is_benefit
+B13,blood pressure,cv_hemodynamic,"[""BP"", ""arterial pressure"", ""blood pressure decrease"", ""blood pressure reduction""]",pressure,,C54706,decrease_is_benefit
+B14,myocardial contractility,cv_hemodynamic,"[""contractility"", ""myocardial contractile force"", ""dP/dt"", ""inotropy""]",,,C120545,increase_is_benefit
+B20,plasma renin activity,renin_ace,"[""PRA"", ""renin activity"", ""plasma renin""]",amount/(volume*time),,C111305,
+B21,angiotensin-converting enzyme activity,renin_ace,"[""ACE activity"", ""ACE inhibition"", ""angiotensin converting enzyme activity"", ""serum ACE""]",,,C80169,decrease_is_benefit
+B40,total cholesterol,metabolic_lipid,"[""total cholesterol"", ""TC"", ""serum cholesterol""]",mass/volume,2093-3,C61032,decrease_is_benefit
+B50,serum creatinine,renal,"[""SCr"", ""creatinine"", ""plasma creatinine""]",mass/volume,2160-0,C61023,decrease_is_benefit
+B60,alanine aminotransferase,hepatic,"[""ALT"", ""SGPT"", ""alanine transaminase""]",1/(volume*time),1742-6,C64433,decrease_is_benefit
+B70,prothrombin time INR,hematology_coag,"[""INR"", ""PT"", ""prothrombin time"", ""international normalised ratio""]",,6301-6,C64805,
+B71,absolute neutrophil count,hematology_coag,"[""ANC"", ""neutrophil count"", ""neutrophils""]",1/volume,751-8,C63321,increase_is_benefit
+B72,platelet count,hematology_coag,"[""platelets"", ""PLT"", ""thrombocytes"", ""platelet count""]",1/volume,777-3,C51951,increase_is_benefit
+B73,ex vivo platelet aggregation,hematology_coag,"[""platelet aggregation"", ""ex vivo platelet aggregation"", ""ADP-induced platelet aggregation"", ""maximum platelet aggregation"", ""P2Y12 reaction unit"", ""P2Y12 reaction units"", ""PRU"", ""P2Y12 reaction unit (PRU)"", ""VerifyNow P2Y12"", ""VerifyNow P2Y12 reaction units"", ""platelet reactivity"", ""on-treatment platelet reactivity""]",%,,C103427,decrease_is_benefit
+B80,C-reactive protein,inflammation,"[""CRP"", ""c reactive protein"", ""hs-CRP""]",mass/volume,1988-5,C64548,decrease_is_benefit
+B90,prolactin,endocrine,"[""PRL"", ""serum prolactin""]",mass/volume,2842-3,C74870,
+B91,thyroid stimulating hormone,endocrine,"[""TSH"", ""thyrotropin""]",amount/volume,3016-3,C64813,
+B92,free thyroxine,endocrine,"[""free T4"", ""FT4"", ""free thyroxine""]",amount/volume,3024-7,C74786,
+B100,tumor volume,oncology_readout,"[""tumour volume"", ""tumor size"", ""tumour size""]",volume,,C94515,decrease_is_benefit
+B101,cell viability,oncology_readout,"[""viability"", ""% viable cells"", ""MTT"", ""cell viability assay"", ""relative cloning efficiency""]",%,,C214603,decrease_is_benefit
+B102,cell proliferation,oncology_readout,"[""proliferation"", ""proliferation index"", ""BrdU incorporation""]",,,C18081,decrease_is_benefit
+B103,cytotoxicity,oncology_readout,"[""cytotoxicity"", ""% cytotoxicity"", ""LDH release""]",,,C210060,increase_is_benefit
+B104,cell survival,oncology_readout,"[""survival fraction"", ""clonogenic survival"", ""cell survival""]",,,C16407,decrease_is_benefit
+B105,apoptosis,oncology_readout,"[""apoptosis"", ""% apoptotic cells"", ""caspase activation""]",,,C114790,increase_is_benefit
+B120,pain intensity score,pain,"[""VAS"", ""pain score"", ""visual analogue scale"", ""NRS"", ""numeric rating scale"", ""maximum pain intensity difference"", ""pain intensity difference""]",,,C105261,decrease_is_benefit
+B121,sum of pain intensity difference,pain,"[""SPID"", ""sum pain intensity difference"", ""sum pain intensity over 6 h"", ""sum pain intensity""]",,,C105261,increase_is_benefit
+B122,total pain relief,pain,"[""TOTPAR"", ""total pain relief""]",,,C105267,increase_is_benefit
+B123,time to rescue medication,pain,"[""time to rescue drug intake"", ""time to rescue medication"", ""number of patients taking rescue drug""]",time,,,increase_is_benefit
+B124,duration of analgesia,pain,"[""duration of analgesia"", ""time to analgesic onset"", ""analgesic duration""]",time,,,increase_is_benefit
+B130,viral load,antiviral,"[""viral load"", ""SARS-CoV-2 RNA"", ""viral replication"", ""sars-cov-2 viral replication"", ""viral inhibition"", ""sars-cov-2 inhibition""]",amount/volume,,C51952,decrease_is_benefit
+B140,forced expiratory volume,respiratory,"[""FEV1"", ""FEV-1"", ""forced expiratory volume in 1 second""]",volume,20150-9,C120933,increase_is_benefit
+B160,malondialdehyde,oxidative_stress,"[""MDA"", ""malondialdehyde"", ""lipid peroxidation""]",amount/volume,,C187811,decrease_is_benefit
+B170,bispectral index,anesthesia,"[""BIS"", ""bispectral index""]",dimensionless,,,decrease_is_benefit
+B171,body temperature,physiologic,"[""temperature"", ""rectal temperature"", ""body temperature"", ""core temperature""]",temperature,8310-5,C174446,
+B200,mortality,toxicology,"[""lethality"",""death"",""mortality rate"",""survival"",""LD50 endpoint""]",%,,,increase_is_harm
+B201,body weight change,toxicology,"[""body weight gain"",""bodyweight change"",""weight loss"",""terminal body weight""]",%,,,decrease_is_harm
+B202,relative liver weight,toxicology,"[""liver weight"",""hepatosomatic index"",""liver-to-body weight ratio""]",%,,,increase_is_harm
+B203,relative kidney weight,toxicology,"[""kidney weight"",""renosomatic index"",""kidney-to-body weight ratio""]",%,,,increase_is_harm
+B204,histopathology severity grade,toxicology,"[""lesion severity"",""histopathological score"",""severity grade"",""histology grade""]",1,,,increase_is_harm
+B205,micronucleus frequency,toxicology,"[""micronucleated erythrocytes"",""MN frequency"",""micronuclei""]",%,,,increase_is_harm
+B206,acetylcholinesterase inhibition,toxicology,"[""AChE inhibition"",""cholinesterase inhibition"",""ChE activity""]",%,,,increase_is_harm
+B207,tumour incidence,toxicology,"[""tumor incidence"",""neoplasm incidence"",""carcinogenic response""]",%,,,increase_is_harm
+B208,aspartate aminotransferase,toxicology,"[""AST"",""SGOT"",""serum aspartate aminotransferase""]",1/time,,,increase_is_harm

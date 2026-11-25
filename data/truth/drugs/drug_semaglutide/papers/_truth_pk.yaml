@@ -1,0 +1,167 @@
+# _truth_pk.yaml — HAND-CURATED popPK ground truth. The pipeline NEVER writes this.
+# Match key is parameter_id (Q-code); Q900 rows keyed by (parameter_id, symbol).
+# Q900 symbols follow the paper's own wording, slugged the way the extractor keys them
+# (scholarv2._cov_symbol), so truth and extraction align without fuzzy matching.
+# Categorical covariates are exponentiated-indicator FACTORS relative to the reference
+# subject; a continuous covariate carries the POWER (exponent) and its centring value.
+Carlsson_2018::base:
+  compound: semaglutide
+  params:
+  - parameter_id: Q27
+    name: CL/F
+    value: '0.0480'
+    value_kind: scalar
+    unit: L/h
+  - parameter_id: Q76
+    name: V/F
+    value: '12.5'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q49
+    name: ka
+    value: '0.0286'
+    value_kind: scalar
+    unit: h-1
+  model_stage: base
+  source: supplementary Table S2 (base PK model, no covariates)
+Carlsson_2018::full:
+  compound: semaglutide
+  params:
+  - parameter_id: Q49
+    name: ka
+    value: '0.0286'
+    value_kind: scalar
+    unit: h-1
+  - parameter_id: Q27
+    name: CL/F
+    value: '0.0478'
+    value_kind: scalar
+    unit: L/h
+  - parameter_id: Q76
+    name: V/F
+    value: '12.2'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q900
+    symbol: body_weight
+    value: '0.774'
+    value_kind: scalar
+    covariate: body weight
+    form: power
+    appears_in:
+    - Q27
+    center: 85 kg
+    note: 'allometric exponent on CL/F: CL = CLtyp*(WT/85)^0.774; a 55 kg subject
+      has ~40% higher exposure, a 127 kg subject ~27% lower (paper, Results)'
+  - parameter_id: Q900
+    symbol: sex_male
+    value: '1.04'
+    value_kind: scalar
+    covariate: sex
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: male
+  - parameter_id: Q900
+    symbol: age_65_74_years
+    value: '0.988'
+    value_kind: scalar
+    covariate: age
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: 65-74 years
+  - parameter_id: Q900
+    symbol: age_gt_74_years
+    value: '0.961'
+    value_kind: scalar
+    covariate: age
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: '>74 years'
+  - parameter_id: Q900
+    symbol: maintenance_dose_0.5_mg
+    value: '1.00'
+    value_kind: scalar
+    covariate: maintenance dose
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: 0.5 mg
+  - parameter_id: Q900
+    symbol: race_black
+    value: '0.974'
+    value_kind: scalar
+    covariate: race
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: black or African American
+  - parameter_id: Q900
+    symbol: race_asian
+    value: '0.989'
+    value_kind: scalar
+    covariate: race
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: Asian
+  - parameter_id: Q900
+    symbol: ethnicity_hispanic_or_latino
+    value: '1.06'
+    value_kind: scalar
+    covariate: ethnicity
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: Hispanic or Latino
+  - parameter_id: Q900
+    symbol: injection_site_thigh
+    value: '1.04'
+    value_kind: scalar
+    covariate: injection site
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: thigh
+  - parameter_id: Q900
+    symbol: injection_site_upper_arm
+    value: '1.08'
+    value_kind: scalar
+    covariate: injection site
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: upper arm
+  - parameter_id: Q900
+    symbol: renal_mild_impairment
+    value: '0.948'
+    value_kind: scalar
+    covariate: renal
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: mild impairment
+  - parameter_id: Q900
+    symbol: renal_moderate_impairment
+    value: '0.955'
+    value_kind: scalar
+    covariate: renal
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: moderate impairment
+  - parameter_id: Q900
+    symbol: renal_severe_impairment
+    value: '0.920'
+    value_kind: scalar
+    covariate: renal
+    form: linear_fractional
+    appears_in:
+    - Q27
+    reference_category: severe impairment
+  model_stage: full
+  reference_subject: non-Hispanic/non-Latino white female <65 years, 85 kg, normal
+    renal function, abdominal injection, 1.0 mg maintenance dose
+  source: supplementary Table S3 (full population PK model with covariate effects)

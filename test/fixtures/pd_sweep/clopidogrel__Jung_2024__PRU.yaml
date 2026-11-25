@@ -1,0 +1,481 @@
+drug: clopidogrel
+key: Jung_2024::PRU
+frozen_from: knowledgebase/drugs/drug_clopidogrel/papers/_interpretpd.yaml
+frozen_on: '2026-09-21'
+record:
+  covariate_definitions: {}
+  driver:
+    driver_compound: clopidogrel H4
+    driver_unit_verbatim: unknown
+    kind: pk_record
+    pk_stem: Jung_2024
+    resolved_via: metabolite_block
+    sequential_fit: true
+  effect_direction: inhibition
+  effect_form: unknown
+  interpretation_flags:
+  - effect_form unknown — PD equation not located; do not infer from table
+  model_family: indirect_response_ii
+  parameters:
+  - category_id: G8
+    fixed: false
+    label_verbatim: V c (=VH) (L) — Population mean
+    link_method: space_fold
+    parameter_id: Q63
+    parameter_name: V1
+    rse_percent: '7.56'
+    source: psp413053-tbl-0002:row2:col1
+    unit_system: null
+    unit_verbatim: L
+    value: '1463.92'
+    value_expression: null
+  - category_id: G8
+    fixed: false
+    label_verbatim: V c (=VH) (L) — Standard deviation
+    link_method: space_fold
+    parameter_id: Q63
+    parameter_name: V1
+    rse_percent: '17.7'
+    source: psp413053-tbl-0002:row2:col2
+    unit_system: null
+    unit_verbatim: L
+    value: '0.331'
+    value_expression: null
+  - category_id: G8
+    fixed: false
+    label_verbatim: V p (L) — Population mean
+    link_method: space_fold
+    parameter_id: Q64
+    parameter_name: V2
+    rse_percent: '7.72'
+    source: psp413053-tbl-0002:row3:col1
+    unit_system: null
+    unit_verbatim: L
+    value: '2823.98'
+    value_expression: null
+  - category_id: G3
+    fixed: false
+    label_verbatim: CLc (L/h) — Population mean
+    link_method: central_subscript
+    parameter_id: Q22
+    parameter_name: CL
+    rse_percent: '6.92'
+    source: psp413053-tbl-0002:row4:col1
+    unit_system: null
+    unit_verbatim: L/h
+    value: '9257.28'
+    value_expression: null
+  - category_id: G3
+    fixed: false
+    label_verbatim: CLc (L/h) — Standard deviation
+    link_method: central_subscript
+    parameter_id: Q22
+    parameter_name: CL
+    rse_percent: '17.7'
+    source: psp413053-tbl-0002:row4:col2
+    unit_system: null
+    unit_verbatim: L/h
+    value: '0.343'
+    value_expression: null
+  - category_id: G10
+    fixed: false
+    label_verbatim: Cor(Vc, CLc) — Standard deviation
+    link_method: llm
+    parameter_id: Q314
+    parameter_name: omega_cov
+    rse_percent: '21.2'
+    source: psp413053-tbl-0002:row5:col2
+    unit_system: null
+    unit_verbatim: Vc, CLc
+    value: '0.702'
+    value_expression: null
+  - category_id: G3
+    fixed: false
+    label_verbatim: Q c (L/h) — Population mean
+    link_method: llm
+    parameter_id: Q358
+    parameter_name: CL_PD
+    rse_percent: '7.04'
+    source: psp413053-tbl-0002:row6:col1
+    unit_system: null
+    unit_verbatim: L/h
+    value: '845.70'
+    value_expression: null
+  - category_id: G3
+    fixed: false
+    label_verbatim: Q c (L/h) — Standard deviation
+    link_method: llm
+    parameter_id: Q358
+    parameter_name: CL_PD
+    rse_percent: '17.3'
+    source: psp413053-tbl-0002:row6:col2
+    unit_system: null
+    unit_verbatim: L/h
+    value: '0.307'
+    value_expression: null
+  - category_id: G3
+    fixed: false
+    label_verbatim: Q p (L/h) — Population mean
+    link_method: llm
+    parameter_id: Q358
+    parameter_name: CL_PD
+    rse_percent: '9.23'
+    source: psp413053-tbl-0002:row7:col1
+    unit_system: null
+    unit_verbatim: L/h
+    value: '587.93'
+    value_expression: null
+  - category_id: G6
+    fixed: false
+    label_verbatim: k a (h−1) — Population mean
+    link_method: space_fold
+    parameter_id: Q49
+    parameter_name: kabs
+    rse_percent: '28.0'
+    source: psp413053-tbl-0002:row8:col1
+    unit_system: null
+    unit_verbatim: h−1
+    value: '19.64'
+    value_expression: null
+  - category_id: G7
+    fixed: false
+    label_verbatim: T lag (h) — Population mean
+    link_method: space_fold
+    parameter_id: Q83
+    parameter_name: tlag
+    rse_percent: '4.59'
+    source: psp413053-tbl-0002:row9:col1
+    unit_system: null
+    unit_verbatim: h
+    value: '0.196'
+    value_expression: null
+  - category_id: G10
+    fixed: false
+    label_verbatim: σ clopidogrel — Population mean
+    link_method: llm
+    parameter_id: Q315
+    parameter_name: sigma
+    rse_percent: '2.68'
+    source: psp413053-tbl-0002:row10:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '0.357'
+    value_expression: null
+  - category_id: G9
+    fixed: true
+    label_verbatim: fm1 — Population mean
+    link_method: llm
+    parameter_id: Q45
+    parameter_name: fm
+    rse_percent: null
+    source: psp413053-tbl-0002:row12:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '0.125'
+    value_expression: null
+  - category_id: G9
+    fixed: false
+    label_verbatim: fm1 — Standard deviation
+    link_method: llm
+    parameter_id: Q45
+    parameter_name: fm
+    rse_percent: '16.0'
+    source: psp413053-tbl-0002:row12:col2
+    unit_system: null
+    unit_verbatim: ''
+    value: '0.255'
+    value_expression: null
+  - category_id: G9
+    fixed: false
+    label_verbatim: fm1~IM — Population mean
+    link_method: llm
+    parameter_id: Q45
+    parameter_name: fm
+    rse_percent: '29.8'
+    source: psp413053-tbl-0002:row13:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '-0.450'
+    value_expression: null
+  - category_id: G9
+    fixed: false
+    label_verbatim: fm1~PM — Population mean
+    link_method: llm
+    parameter_id: Q45
+    parameter_name: fm
+    rse_percent: '17.6'
+    source: psp413053-tbl-0002:row14:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '-0.996'
+    value_expression: null
+  - category_id: G9
+    fixed: true
+    label_verbatim: fm2 — Population mean
+    link_method: llm
+    parameter_id: Q45
+    parameter_name: fm
+    rse_percent: null
+    source: psp413053-tbl-0002:row15:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '0.960'
+    value_expression: null
+  - category_id: G9
+    fixed: false
+    label_verbatim: fm2~IM — Population mean
+    link_method: llm
+    parameter_id: Q45
+    parameter_name: fm
+    rse_percent: '29.8'
+    source: psp413053-tbl-0002:row16:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '-1.428'
+    value_expression: null
+  - category_id: G9
+    fixed: false
+    label_verbatim: fm2~PM — Population mean
+    link_method: llm
+    parameter_id: Q45
+    parameter_name: fm
+    rse_percent: '24.2'
+    source: psp413053-tbl-0002:row17:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '-2.432'
+    value_expression: null
+  - category_id: G8
+    fixed: false
+    label_verbatim: V m1 (L) — Population mean
+    link_method: llm
+    parameter_id: Q63
+    parameter_name: V1
+    rse_percent: '9.81'
+    source: psp413053-tbl-0002:row18:col1
+    unit_system: null
+    unit_verbatim: L
+    value: '51.45'
+    value_expression: null
+  - category_id: G3
+    fixed: false
+    label_verbatim: CLm1 (L/h) — Population mean
+    link_method: llm
+    parameter_id: Q358
+    parameter_name: CL_PD
+    rse_percent: '8.87'
+    source: psp413053-tbl-0002:row19:col1
+    unit_system: null
+    unit_verbatim: L/h
+    value: '74.25'
+    value_expression: null
+  - category_id: G8
+    fixed: false
+    label_verbatim: V m2 (L) — Population mean
+    link_method: llm
+    parameter_id: Q352
+    parameter_name: Vnorm
+    rse_percent: '3.54'
+    source: psp413053-tbl-0002:row20:col1
+    unit_system: null
+    unit_verbatim: L
+    value: '17.34'
+    value_expression: null
+  - category_id: G8
+    fixed: false
+    label_verbatim: V p2 (L) — Population mean
+    link_method: space_fold
+    parameter_id: Q77
+    parameter_name: V3
+    rse_percent: '6.48'
+    source: psp413053-tbl-0002:row21:col1
+    unit_system: null
+    unit_verbatim: L
+    value: '51.89'
+    value_expression: null
+  - category_id: G8
+    fixed: false
+    label_verbatim: V p2 (L) — Standard deviation
+    link_method: space_fold
+    parameter_id: Q77
+    parameter_name: V3
+    rse_percent: '17.1'
+    source: psp413053-tbl-0002:row21:col2
+    unit_system: null
+    unit_verbatim: L
+    value: '0.285'
+    value_expression: null
+  - category_id: G3
+    fixed: false
+    label_verbatim: CLm2 (L/h) — Population mean
+    link_method: llm
+    parameter_id: Q358
+    parameter_name: CL_PD
+    rse_percent: '3.53'
+    source: psp413053-tbl-0002:row22:col1
+    unit_system: null
+    unit_verbatim: L/h
+    value: '7.248'
+    value_expression: null
+  - category_id: G3
+    fixed: false
+    label_verbatim: CLm2 (L/h) — Standard deviation
+    link_method: llm
+    parameter_id: Q358
+    parameter_name: CL_PD
+    rse_percent: '14.3'
+    source: psp413053-tbl-0002:row22:col2
+    unit_system: null
+    unit_verbatim: L/h
+    value: '0.123'
+    value_expression: null
+  - category_id: G3
+    fixed: false
+    label_verbatim: Q m2 (L/h) — Population mean
+    link_method: llm
+    parameter_id: Q358
+    parameter_name: CL_PD
+    rse_percent: '3.59'
+    source: psp413053-tbl-0002:row23:col1
+    unit_system: null
+    unit_verbatim: L/h
+    value: '4.476'
+    value_expression: null
+  - category_id: G10
+    fixed: false
+    label_verbatim: σ H4 — Population mean
+    link_method: llm
+    parameter_id: Q315
+    parameter_name: sigma
+    rse_percent: '3.91'
+    source: psp413053-tbl-0002:row24:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '0.363'
+    value_expression: null
+  - category_id: G10
+    fixed: false
+    label_verbatim: σ carbo — Population mean
+    link_method: llm
+    parameter_id: Q315
+    parameter_name: sigma
+    rse_percent: '2.11'
+    source: psp413053-tbl-0002:row25:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '0.209'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: K in — Population mean
+    link_method: space_fold
+    parameter_id: Q327
+    parameter_name: kin
+    rse_percent: '3.81'
+    source: psp413053-tbl-0002:row27:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '1.225'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: K in — Standard deviation
+    link_method: space_fold
+    parameter_id: Q327
+    parameter_name: kin
+    rse_percent: '12.7'
+    source: psp413053-tbl-0002:row27:col2
+    unit_system: null
+    unit_verbatim: ''
+    value: '0.120'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: K out (h−1) — Population mean
+    link_method: space_fold
+    parameter_id: Q328
+    parameter_name: kout
+    rse_percent: '3.3'
+    source: psp413053-tbl-0002:row28:col1
+    unit_system: null
+    unit_verbatim: h−1
+    value: '0.006'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: E max — Population mean
+    link_method: space_fold
+    parameter_id: Q320
+    parameter_name: Emax
+    rse_percent: '12.7'
+    source: psp413053-tbl-0002:row29:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '57.84'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: E max — Standard deviation
+    link_method: space_fold
+    parameter_id: Q320
+    parameter_name: Emax
+    rse_percent: '15.0'
+    source: psp413053-tbl-0002:row29:col2
+    unit_system: null
+    unit_verbatim: ''
+    value: '0.501'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: EC50 (ng/mL) — Population mean
+    link_method: exact
+    parameter_id: Q321
+    parameter_name: EC50
+    rse_percent: '12.0'
+    source: psp413053-tbl-0002:row30:col1
+    unit_system: driver_concentration
+    unit_verbatim: ng/mL
+    value: '67.32'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: Hill — Population mean
+    link_method: exact
+    parameter_id: Q325
+    parameter_name: Hill
+    rse_percent: '7.46'
+    source: psp413053-tbl-0002:row31:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '1.851'
+    value_expression: null
+  - category_id: G10
+    fixed: false
+    label_verbatim: σ PRU — Population mean
+    link_method: llm
+    parameter_id: Q315
+    parameter_name: sigma
+    rse_percent: '2.66'
+    source: psp413053-tbl-0002:row32:col1
+    unit_system: null
+    unit_verbatim: ''
+    value: '13.69'
+    value_expression: null
+  pd_tier: population
+  provenance:
+    modality: drug
+    screen_family: indirect_response_ii
+    stem: Jung_2024
+  response:
+    abbrev: PRU
+    biomarker_id: B0
+    biomarker_unit_template: ''
+    link_method: nil
+    loinc: ''
+    name: P2Y12 reaction unit
+    type: continuous
+    unit_verbatim: unknown
+  response_abbrev: PRU
+  status: extracted
+  stem: Jung_2024
+  template_id: PD_IDR_II

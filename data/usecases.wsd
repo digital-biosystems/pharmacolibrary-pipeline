@@ -1,0 +1,19 @@
+@startuml usecases
+skinparam actorStyle awesome
+:Scholar: -> (uc1)
+:Engineer: -> (uc2)
+:Reviewer: -> (uc3)
+:Optimizer: --> (uc4)
+"1. Extracts PK\n study data\n and result data" as (uc1)
+"2. Construct PK model\n and execute PK simulation" as (uc2)
+"3. Review PK\n simulation results\ncompare with study data" as (uc3)
+"4. Optimize scholar\n\
+ and engineer settings\n\
+ to produce simulation\n results close to \nstudy data(optional)" as (uc4)  #line.dashed;text:green
+(uc1) ..> (uc2)
+(uc2) ..> (uc3)
+(uc3) .> (uc4)
+(uc4) .> (uc1)
+(uc4) ..> (uc2)
+
+@enduml

@@ -1,0 +1,40 @@
+# Zenodo metadata of the public datasets (export.zenodo_pack): the creators, the licence and
+# deposition of each dataset, and the links every record carries. zenodo_pack writes README.md,
+# NOTICE.md, CITATION.cff and .zenodo.json from this, and with --zenodo sets the deposition's
+# metadata from .zenodo.json.
+creators:
+  - name: "Kulhanek, Tomas"
+    affiliation: "VITO; Charles University"
+    orcid: "0000-0003-3496-1080"
+  - name: "Denil, Simon"
+    affiliation: "VITO"
+    orcid: "0000-0001-7242-9082"
+  - name: "Izmirli, Burakcan"
+    affiliation: "VITO"
+    orcid: "0000-0003-2739-7549"
+  - name: "Ertaylan, Gokhan"
+    affiliation: "VITO"
+    orcid: "0000-0001-5602-6435"
+# where to ask for the removal of a file (named in every README and NOTICE)
+contact: "https://github.com/digital-biosystems/Pharmacolibrary/issues"
+site: "https://pharmacolibrary.github.io"
+library_doi: "10.5281/zenodo.15322052"     # the Pharmacolibrary Modelica library (concept DOI)
+keywords: [pharmacokinetics, pharmacodynamics, pharmacogenomics, population pharmacokinetics,
+           knowledge base, Modelica, literature mining, large language models]
+datasets:
+  research:
+    title: "Pharmacolibrary research dataset"
+    license: cc-by-4.0            # DrugBank: only its CC0 open data; full-database fields ship empty
+    deposition: "24119263"
+  corpus:
+    title: "Pharmacolibrary redistributable source corpus"
+    license: cc-by-4.0
+    deposition: "24125755"
+  corpus-nc:
+    title: "Pharmacolibrary non-commercial source corpus"
+    license: cc-by-nc-4.0
+    deposition: "24133749"
+  corpus-demo:
+    title: "Pharmacolibrary redistributable source demo corpus"
+    license: cc-by-4.0
+    deposition: null              # created by `--zenodo new`; write the id here afterwards

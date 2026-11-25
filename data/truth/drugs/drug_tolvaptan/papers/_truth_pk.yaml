@@ -1,0 +1,161 @@
+# _truth_pk.yaml — HAND-CURATED popPK ground truth. The pipeline NEVER writes this.
+# Match key is parameter_id (Q-code); Q900 rows keyed by (parameter_id, symbol).
+# Covariate Q900 symbols are theta_{parent}_{covariate}[_{level}][_power] — the parent is part
+# of the identity because one covariate shifts SEVERAL parameters (CHF NYHA 1-2 moves both
+# CL/F by -6.69 l/h and Vc/F by -44.5 l).
+Van_2013:
+  compound: tolvaptan
+  population: healthy subjects, CHF (NYHA 1-4) and hepatic-cirrhosis patients
+  model_stage: final
+  source: Table 2, "Final population PK model parameters for tolvaptan" (extracted/Van_2013_table_p8_1)
+  topology: 2-compartment, first-order absorption with lag, apparent (oral) parameterisation
+  reference_subject: healthy subject, 80 kg, normal serum sodium
+  params:
+  - parameter_id: Q83
+    name: t_lag
+    value: '0.154'
+    value_kind: scalar
+    unit: h
+    rse_percent: '2.28'
+  - parameter_id: Q49
+    name: k_a
+    value: '0.832'
+    value_kind: scalar
+    unit: h-1
+    rse_percent: '5.76'
+  - parameter_id: Q27
+    name: CL/F
+    value: '16.0'
+    value_kind: scalar
+    unit: l/h
+    rse_percent: '7.56'
+  - parameter_id: Q290
+    name: V_c/F
+    value: '111'
+    value_kind: scalar
+    unit: l
+    rse_percent: '6.80'
+  - parameter_id: Q69
+    name: CL_d/F
+    value: '2.93'
+    value_kind: scalar
+    unit: l/h
+    rse_percent: '8.94'
+  - parameter_id: Q82
+    name: V_p/F
+    value: '31.2'
+    value_kind: scalar
+    unit: l
+    rse_percent: '9.74'
+  - parameter_id: Q87
+    name: Relative oral bioavailability (F)
+    value_kind: equation
+    equation: (Dose/30)^-0.111
+    rse_percent: '25.9'
+  - parameter_id: Q900
+    symbol: theta_cl_f_weight_power
+    value: '0.372'
+    value_kind: scalar
+    covariate: weight
+    form: power
+    center: '80'
+    appears_in:
+    - Q27
+    rse_percent: '22.3'
+  - parameter_id: Q900
+    symbol: theta_v1_f_weight_power
+    value: '0.678'
+    value_kind: scalar
+    covariate: weight
+    form: power
+    center: '80'
+    appears_in:
+    - Q290
+    rse_percent: '17.3'
+  - parameter_id: Q900
+    symbol: theta_cl_f_chf_nyha_class_1_or_2
+    value: '-6.69'
+    value_kind: scalar
+    unit: l/h
+    covariate: chf
+    form: additive_shift
+    reference_category: NYHA Class 1 or 2
+    appears_in:
+    - Q27
+    rse_percent: '19.6'
+    direction: decrease
+  - parameter_id: Q900
+    symbol: theta_cl_f_chf_nyha_class_3_or_4
+    value: '-8.72'
+    value_kind: scalar
+    unit: l/h
+    covariate: chf
+    form: additive_shift
+    reference_category: NYHA Class 3 or 4
+    appears_in:
+    - Q27
+    rse_percent: '13.8'
+    direction: decrease
+  - parameter_id: Q900
+    symbol: theta_cl_f_cirrhosis_child_pugh_score_ge_6_l_h
+    value: '-6.72'
+    value_kind: scalar
+    unit: l/h
+    covariate: cirrhosis
+    form: additive_shift
+    reference_category: Child-Pugh score >= 6
+    appears_in:
+    - Q27
+    rse_percent: '17.1'
+    direction: decrease
+  - parameter_id: Q900
+    symbol: theta_cl_f_hyponatremia_moderate_hyponatremia
+    value: '-2.92'
+    value_kind: scalar
+    unit: l/h
+    covariate: hyponatremia
+    form: additive_shift
+    reference_category: moderate (Na+ 115-130 mEq/l)
+    appears_in:
+    - Q27
+    rse_percent: '21.2'
+    note: applied ON TOP of the CHF/cirrhosis shift
+    never alone: null
+    direction: decrease
+  - parameter_id: Q900
+    symbol: theta_v1_f_chf_nyha_class_1_or_2
+    value: '-44.5'
+    value_kind: scalar
+    unit: l
+    covariate: chf
+    form: additive_shift
+    reference_category: NYHA Class 1 or 2
+    appears_in:
+    - Q290
+    rse_percent: '18.2'
+    direction: decrease
+  - parameter_id: Q900
+    symbol: theta_v1_f_chf_nyha_class_3_or_4
+    value: '-54.1'
+    value_kind: scalar
+    unit: l
+    covariate: chf
+    form: additive_shift
+    reference_category: NYHA Class 3 or 4
+    appears_in:
+    - Q290
+    rse_percent: '13.9'
+    direction: decrease
+  - parameter_id: Q900
+    symbol: theta_v1_f_cirrhosis_child_pugh_score_ge_10_l
+    value: '71.9'
+    value_kind: scalar
+    unit: l
+    covariate: cirrhosis
+    form: additive_shift
+    reference_category: Child-Pugh score >= 10
+    appears_in:
+    - Q290
+    rse_percent: '27.0'
+    note: label reads "Decrease" but the shift is an INCREASE (paper footnote 2)
+    direction: increase

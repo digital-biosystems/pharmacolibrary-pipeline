@@ -1,0 +1,62 @@
+# DRAFT — LLM-curated (Claude, 2026-09-26), NOT checked by a person. Not scored, not gated.
+# Ground truth must be human-made or human-checked: an LLM checking an LLM can confirm a
+# systematic misreading as correct. To promote: check every value and the structure block
+# against Frederiksen_2023_3 Table 2 and Methods, then rename to _truth_pk.yaml and add
+# brexpiprazole back to paths.DRUGS_DDD and data/truth/curated.yaml.
+#
+# _truth_pk.yaml — popPK ground truth. The pipeline NEVER writes this.
+# Match key is parameter_id (Q-code); Q900 rows keyed by (parameter_id, symbol); a row
+# tagged `compound:` (a metabolite) is keyed apart from the parent's same Q-code.
+#
+# Curated from Frederiksen_2023_3 (2026-09-26) — the PK_3M_9C reference case.
+#
+# Frederiksen T, et al. CYP2D6 genotype-phenotype translation of brexpiprazole, Clin Pharmacol
+# Ther 2023. Joint popPK of brexpiprazole and its two metabolites in NONMEM 7.4 (826 subjects).
+#
+# STRUCTURE (Methods + Figure 1b): brexpiprazole 2-compartment with first-order absorption and
+# a lag; DM-3412 (minor, CYP2D6) 2-compartment; DM-3411 (major, CYP3A4/CYP2D6) 1-compartment.
+# Both metabolites are formed from the PARENT CENTRAL compartment by formation clearances
+# CL_M1 (→ DM-3412) and CL_M2 (→ DM-3411). The parent has NO other elimination route:
+# CL_BREX = CL_M1 + CL_M2 (the metabolic-ratio formula in Methods). So this is PK_3M_9C with
+# CL1 = 0.
+#
+# Values: Table 2, "Estimate (%RSE)" column. Table 2 prints NO units, so none are curated (the
+# scorer compares units as printed). The model runs in L and h (brexpiprazole CL/F ≈ 1.1 L/h
+# agrees with CL_M1 + CL_M2 = 1.14) — which the pipeline cannot know from the table, so these
+# records carry no value_si and the engineer cannot build them until units are supplied. The disposition parameters
+# are apparent by design (oral dosing, no F) but printed without /F, so they are curated with
+# the printed codes, as in the other truth files.
+#
+# Deliberately NOT curated: IIV and residual error columns; the 95% CI column (several
+# intervals do not contain their estimate — CL_M1 0.0224 vs [0.0357; 0.0458] — a typesetting
+# problem in the source table); the CYP2D6 activity scores (Table 3, PGx).
+#
+# The parent's V2/V3/Q/ka(fasted)/lag are FIXED from an earlier brexpiprazole-only model and
+# printed as "81.2 (fixed)"; they are still the model's values, so they are curated.
+
+Frederiksen_2023_3:
+  compound: brexpiprazole
+  structure:
+    template: parent_metabolite_central
+    metabolites:
+    - {name: DM-3411, formed_from: brexpiprazole, site: central, n_cmt: 1}
+    - {name: DM-3412, formed_from: brexpiprazole, site: central, n_cmt: 2}
+  params:
+  # ── parent brexpiprazole, 2-compartment ─────────────────────────────────────────────
+  - {parameter_id: Q49, name: ka (fasted), value: '1.02', value_kind: scalar, unit: ''}
+  - {parameter_id: Q900, symbol: ka_fed, name: ka (fed), value: '0.535', value_kind: scalar, unit: ''}
+  - {parameter_id: Q83, name: Lag-time, value: '0.411', value_kind: scalar, unit: ''}
+  - {parameter_id: Q63, name: V2, value: '81.2', value_kind: scalar, unit: ''}
+  - {parameter_id: Q64, name: V3, value: '40.1', value_kind: scalar, unit: ''}
+  - {parameter_id: Q30, name: Q, value: '0.714', value_kind: scalar, unit: ''}
+  # ── formation (parent central → metabolite) ─────────────────────────────────────────
+  - {parameter_id: Q370, compound: DM-3412, name: CLM1, value: '0.0224', value_kind: scalar, unit: ''}
+  - {parameter_id: Q370, compound: DM-3411, name: CLM2, value: '1.12', value_kind: scalar, unit: ''}
+  # ── DM-3412, 2-compartment ──────────────────────────────────────────────────────────
+  - {parameter_id: Q63, compound: DM-3412, name: V4, value: '0.447', value_kind: scalar, unit: ''}
+  - {parameter_id: Q64, compound: DM-3412, name: V5, value: '20.4', value_kind: scalar, unit: ''}
+  - {parameter_id: Q30, compound: DM-3412, name: QMET, value: '2.16', value_kind: scalar, unit: ''}
+  - {parameter_id: Q22, compound: DM-3412, name: CLMET1, value: '0.420', value_kind: scalar, unit: ''}
+  # ── DM-3411, 1-compartment ──────────────────────────────────────────────────────────
+  - {parameter_id: Q61, compound: DM-3411, name: V6, value: '2.44', value_kind: scalar, unit: ''}
+  - {parameter_id: Q22, compound: DM-3411, name: CLMET2, value: '3.33', value_kind: scalar, unit: ''}

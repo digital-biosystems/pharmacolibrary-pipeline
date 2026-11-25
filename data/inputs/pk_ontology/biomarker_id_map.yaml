@@ -1,0 +1,11 @@
+# old biomarker_id → new (v2 domain-decade scheme). B1-B9 and B0 unchanged.
+# Targets are DISJOINT from sources {B10..B18} → migration idempotent by content.
+B10: B70
+B11: B71
+B12: B72
+B13: B50
+B14: B60
+B15: B80
+B16: B90
+B17: B120
+B18: B140

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pharmacolibrary · Paper scan</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='scan.css') }}">
+  <script defer src="{{ url_for('static', filename='scan.js') }}"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Pharmacolibrary</a>
+    <nav aria-label="Main navigation">
+      <a href="/">Groups &amp; jobs</a>
+      <a class="active" href="/scan">Paper scan</a>
+      <a href="/benchmarks">Benchmarks</a>
+      <a href="/ledger">Extraction ledger</a>
+    </nav>
+    <span class="read-only">Script runner · local</span>
+  </header>
+
+  <main class="page scan-page">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">ONE PAPER</p>
+        <h1>Paper scan</h1>
+        <p class="muted">Extract popPK, PD and PGx from a single paper of one drug. The paper is added to the drug's papers, read on its own, then the drug's models, review and pages are refreshed.</p>
+      </div>
+    </section>
+
+    <form id="scan-form" class="panel scan-form" novalidate>
+      <fieldset class="step">
+        <legend><span class="step-no">1</span> Drug</legend>
+        <label for="scan-drug">Drug name or slug</label>
+        <input id="scan-drug" name="drug" list="scan-drug-list" maxlength="100" autocomplete="off"
+               placeholder="Start typing, e.g. tolvaptan" required>
+        <datalist id="scan-drug-list"></datalist>
+      </fieldset>
+
+      <fieldset class="step">
+        <legend><span class="step-no">2</span> Paper</legend>
+        <div class="segmented" role="radiogroup" aria-label="Paper source">
+          <label><input type="radio" name="source" value="pdf" checked> Upload PDF</label>
+          <label><input type="radio" name="source" value="link"> Link</label>
+          <label><input type="radio" name="source" value="text"> Paste text</label>
+        </div>
+
+        <div data-source="pdf">
+          <label for="scan-file">PDF file (max 64 MB)</label>
+          <input id="scan-file" name="file" type="file" accept="application/pdf,.pdf">
+        </div>
+        <div data-source="link" hidden>
+          <label for="scan-link">DOI, PMID, PubMed or doi.org URL, PDF URL or article page</label>
+          <input id="scan-link" name="link" maxlength="2000" autocomplete="off"
+                 placeholder="e.g. https://doi.org/10.1002/cpt.123 or 32343088">
+          <p class="hint">The full text is downloaded where an open source has it. If not, only the abstract is read and the records are marked abstract-only.</p>
+        </div>
+        <div data-source="text" hidden>
+          <label for="scan-text">Abstract or full text of the paper</label>
+          <textarea id="scan-text" name="text" rows="12" placeholder="Paste the text here (at least 200 characters)"></textarea>
+          <div class="inline-choice" role="radiogroup" aria-label="What the text is">
+            <label><input type="radio" name="text_kind" value="fulltext" checked> Full text</label>
+            <label><input type="radio" name="text_kind" value="abstract"> Abstract only</label>
+          </div>
+          <p class="hint">Pasted text has no tables or figures; parameters printed only in tables may be missed.</p>
+        </div>
+
+        <label for="scan-id">DOI or PMID <span class="muted">(optional, names the paper when the source does not)</span></label>
+        <input id="scan-id" name="identifier" maxlength="210" autocomplete="off" placeholder="e.g. 10.1002/cpt.123 or 32343088">
+        <label for="scan-name">Record name <span class="muted">(optional, used when there is no DOI or PMID)</span></label>
+        <input id="scan-name" name="record_name" maxlength="60" autocomplete="off" pattern="[A-Za-z][A-Za-z0-9_\-]{1,59}"
+               placeholder="e.g. Smith_2024 ({first author surname}_{year})">
+        <p class="hint">Left empty, the first author's surname and the year are read from the paper by the chosen model.</p>
+      </fieldset>
+
+      <fieldset class="step">
+        <legend><span class="step-no">3</span> Run on</legend>
+        <div id="scan-resources" class="resource-choices"><p class="muted">Loading resources…</p></div>
+        <label for="scan-model">LLM model</label>
+        <select id="scan-model" name="model"></select>
+        <p id="scan-model-note" class="hint"></p>
+      </fieldset>
+
+      <div class="scan-submit">
+        <button id="scan-start" class="button" type="submit">Start scan</button>
+        <span id="scan-message" class="muted small" role="status"></span>
+      </div>
+    </form>
+
+    <section class="panel" aria-labelledby="scan-jobs-heading">
+      <div class="panel-heading">
+        <div><h2 id="scan-jobs-heading">Recent paper scans</h2>
+          <p class="muted">A scan waits in the queue until its resource has a free slot and no other job is writing the drug.</p></div>
+        <button id="scan-refresh" class="button secondary" type="button">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Drug</th><th scope="col">Paper</th><th scope="col">Resource / model</th>
+            <th scope="col">Status</th><th scope="col">Stage</th><th scope="col">Added</th><th scope="col"></th></tr></thead>
+          <tbody id="scan-jobs"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <pre id="scan-log" class="scan-log" hidden></pre>
+    </section>
+    <section class="panel" aria-labelledby="scan-history-heading">
+      <div class="panel-heading">
+        <div><h2 id="scan-history-heading">Finished drug-paper results</h2>
+          <p class="muted">Each finished scan with links to the generated pages: the drug page and one page per record extracted from the paper.</p></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Finished</th><th scope="col">Drug</th><th scope="col">Paper</th>
+            <th scope="col">Model</th><th scope="col">Status</th><th scope="col">Result pages</th></tr></thead>
+          <tbody id="scan-history"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

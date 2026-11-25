@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pharmacolibrary · Benchmarks</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='benchmarks.css') }}">
+  <script defer src="{{ url_for('static', filename='benchmarks.js') }}"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Pharmacolibrary</a>
+    <nav aria-label="Main navigation">
+      <a href="/">Groups &amp; jobs</a>
+      <a href="/scan">Paper scan</a>
+      <a class="active" href="/benchmarks">Benchmarks</a>
+      <a href="/ledger">Extraction ledger</a>
+    </nav>
+    <span class="read-only">Script runner · local</span>
+  </header>
+
+  <main class="page bench-page">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">PERIODIC DDD BENCHMARK · E-INFRA CZ</p>
+        <h1>Model benchmarks</h1>
+        <p class="muted">Every model in <code>einfraczmodels</code> runs the naive one-call scholar and the staged scholar on the 17 curated ddd papers, scored against the same truth. The first run of a model is its baseline; a change counts only beyond ±<span id="noise">0.03</span> F1.</p>
+      </div>
+      <button id="refresh" class="button" type="button">Refresh</button>
+    </section>
+
+    <section class="panel" aria-labelledby="run-heading">
+      <div class="panel-heading">
+        <div><h2 id="run-heading">Run the benchmark</h2>
+          <p class="muted">Starts <code>scripts/eval/benchmark-periodic.sh</code>. Each slot is one model at a time and one e-INFRA slot (4 in total, shared with the toxin queues). Overlays are deleted after scoring.</p></div>
+      </div>
+      <div id="run-status" class="bench-status" hidden></div>
+      <form id="run-form" class="bench-form">
+        <fieldset><legend>Models</legend><div id="model-boxes" class="bench-boxes"></div></fieldset>
+        <label>Slots
+          <select id="slots" name="slots"></select>
+        </label>
+        <label>Keep overlays
+          <select id="keep" name="keep">
+            <option value="none">none (delete after scoring)</option>
+            <option value="regressed">of a regressed or failed model</option>
+            <option value="all">all</option>
+          </select>
+        </label>
+        <button id="run-button" class="button primary" type="submit">Start</button>
+        <span id="run-msg" class="muted small" role="status"></span>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="latest-heading">
+      <div class="panel-heading">
+        <div><h2 id="latest-heading">Latest result per model</h2>
+          <p class="muted">Pooled = popPK, PD and PGx with their TP/FP/FN/TN summed. Time (hours:minutes) and tokens (i.tok. = input, o.tok. = output); acc. = accuracy, prec. = precision are the whole run's (all three domains are read in one pass). Naive F1 is the one-call scholar in the same domain. The same table is on the docs ledger (<a href="/published/#/ledger/benchmarks">benchmarks page</a>).</p></div>
+        <div class="bench-filters">
+          <label>Scholar <select id="variant"><option value="staged">staged</option><option value="naive">naive</option></select></label>
+          <label>Domain <select id="domain"><option value="all">All three, pooled</option><option value="pk">popPK</option><option value="pd">PD</option><option value="pgx">PGx</option></select></label>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Model</th><th scope="col">Run</th>
+            <th scope="col" class="n">TP</th><th scope="col" class="n">FP</th><th scope="col" class="n">FN</th><th scope="col" class="n">TN</th>
+            <th scope="col" class="n" title="accuracy">acc.</th><th scope="col" class="n" title="precision">prec.</th>
+            <th scope="col" class="n">F1</th><th scope="col" class="n">Naive F1</th><th scope="col" class="n">Trend</th><th scope="col" class="n">vs previous</th><th scope="col">Verdict</th>
+            <th scope="col" class="n">Time</th><th scope="col" class="n" title="input tokens">i.tok.</th><th scope="col" class="n" title="output tokens">o.tok.</th></tr></thead>
+          <tbody id="latest-body"><tr><td colspan="16" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="trend-heading">
+      <div class="panel-heading">
+        <div><h2 id="trend-heading">Trends</h2>
+          <p class="muted">One line per model over the runs, for the scholar and domain chosen above. A dashed line marks a run scored against changed curated truth.</p></div>
+        <label>Metric <select id="metric">
+          <option value="f1">F1</option><option value="precision">Precision</option>
+          <option value="recall">Recall</option><option value="accuracy">Accuracy</option>
+          <option value="elapsed_s">Time (s)</option><option value="tok_in">Tokens in</option>
+          <option value="tok_out">Tokens out</option></select></label>
+      </div>
+      <div class="bench-charts">
+        <figure class="bench-chart"><figcaption id="trend-caption">F1</figcaption><div id="trend-chart"></div></figure>
+        <figure class="bench-chart"><figcaption>F1 against tokens (in + out), latest run</figcaption><div id="cost-chart"></div></figure>
+      </div>
+      <div id="legend" class="bench-legend"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="runs-heading">
+      <div class="panel-heading"><div><h2 id="runs-heading">Runs</h2>
+        <p class="muted">History in <code>data/benchmarks/history.jsonl</code>.</p></div></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Run</th><th scope="col">Date</th><th scope="col">Models</th>
+            <th scope="col">Failed</th><th scope="col">Git</th><th scope="col">Truth</th></tr></thead>
+          <tbody id="runs-body"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

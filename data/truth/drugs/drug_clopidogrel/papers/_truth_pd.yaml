@@ -1,0 +1,100 @@
+# _truth_pd.yaml — HAND-CURATED PD ground truth. The pipeline NEVER writes this.
+# Key: {stem}::{response_abbrev}. Params match on parameter_id (Q-code); the
+# record-level fields are scored only when present, so delete what the paper
+# does not state. `expected: none` marks a paper with no PD model.
+#
+# Curated from Jung_2024.pdf (2026-09-01).
+#
+# Jung YS et al., CPT Pharmacometrics Syst Pharmacol 2024;13(1):29-40 — population PK-PD of
+# clopidogrel, MonolixSuite 2021R2, SEQUENTIAL fit: "we fixed all PK parameters to the
+# estimates obtained from the final PK model" and then estimated the PD parameters.
+#
+# The PD model is an INDIRECT RESPONSE (turnover) model in which the ACTIVE METABOLITE,
+# clopidogrel H4, STIMULATES the fractional turnover (loss) of PRU. Table 2 prints it:
+#
+#   dPRU/dt = Kin - Kout * (1 + Emax * Cm1^Hill / (EC50^Hill + Cm1^Hill)) * PRU
+#   PRU(0)  = Kin / Kout
+#
+# Drug acts on Kout, and acts to INCREASE it -> stimulation of loss -> indirect_response_iv
+# (PD_IDR_IV) in this KB's family vocabulary. The drug term enters as a multiplier (1 + E) on
+# Kout, i.e. PROPORTIONAL, not additive; the Hill exponent inside the E term is what makes the
+# stimulation sigmoid, and is curated as Q325 rather than by calling the family sigmoid_emax —
+# the family names the STRUCTURE (turnover), the Hill parameter names the shape.
+#
+# Driver is the metabolite, not the dosed drug: driver_compound is clopidogrel H4, whose
+# concentration comes from this same paper's PK model (driver_kind pk_record), printed in
+# ng/mL.
+#
+# Biomarker: PRU is the VerifyNow P2Y12 readout, an ex vivo ADP-induced platelet aggregation
+# assay -> B73. Note the ontology row carries unit_template "%" while PRU is in dimensionless
+# "reaction units"; the biomarker identity is right, the unit template does not fit it.
+#
+# Values are Table 2, "Population mean" column, PRU section. Parenthesised numbers are RSE%.
+#
+# Deliberately NOT curated:
+#   IIV (0.120 on Kin, 0.501 on Emax) and the additive residual error sigma_PRU = 13.69 —
+#     variability, excluded here as in every other truth file in this KB.
+#   The Monte Carlo dose-optimisation results (Table 4, Table S1) — simulation output from
+#     this model, not parameters of it.
+#   "No significant covariates were found to affect the PDs of clopidogrel" — so unlike the PK
+#     submodel there is nothing PGx to carry across; the CYP2C19 effect reaches PRU only
+#     through the PK of H4.
+#
+# Q-code note: Kout is printed as 0.006 h-1 in Table 2 (rounded); the Results text gives the
+# estimate as 0.00576 h-1 and states the corresponding half-life of 5 days. The table value is
+# curated, since that is what the paper presents as the estimate, and 1.225/0.00576 = 212.7
+# reproduces the stated baseline either way.
+
+Jung_2024::PRU:
+  expected: params
+  compound: clopidogrel
+  response:
+    abbrev: PRU
+    name: P2Y12 reaction unit
+    biomarker_id: B73
+    type: continuous
+  model_family: indirect_response_iv
+  template_id: PD_IDR_IV
+  effect_form: proportional
+  effect_direction: stimulation
+  driver_kind: pk_record
+  driver_compound: clopidogrel H4
+  driver_unit_verbatim: ng/mL
+  sequential_fit: yes
+  is_poppd: yes
+  has_exposure_response: yes
+  params:
+  - parameter_id: Q320
+    name: Emax
+    value: '57.84'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q321
+    name: EC50
+    value: '67.32'
+    value_kind: scalar
+    unit: ng/mL
+  - parameter_id: Q325
+    name: Hill
+    value: '1.851'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q327
+    name: Kin
+    value: '1.225'
+    value_kind: scalar
+    unit: 1/h
+  - parameter_id: Q328
+    name: Kout
+    value: '0.006'
+    value_kind: scalar
+    unit: 1/h
+  # Baseline PRU. Not independently estimated — the model defines PRU(0) = Kin/Kout, and the
+  # Results state "The typical baseline PRU level was estimated as 212.67 (calculated as
+  # Kin/Kout)". Curated because it is a stated quantity of the final model and is the anchor
+  # every dose-optimisation result is expressed against.
+  - parameter_id: Q324
+    name: baseline PRU
+    value: '212.67'
+    value_kind: scalar
+    unit: ''

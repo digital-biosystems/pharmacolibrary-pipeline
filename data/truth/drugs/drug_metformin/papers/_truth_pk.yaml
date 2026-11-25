@@ -1,0 +1,186 @@
+# _truth_pk.yaml — HAND-CURATED popPK ground truth. The pipeline NEVER writes this.
+# Match key is parameter_id (Q-code); Q900 rows keyed by (parameter_id, symbol).
+Mak_2023::saem_estimates:
+  compound: metformin
+  params:
+  - parameter_id: Q49
+    name: ka,fasted
+    value: '1.34'
+    value_kind: scalar
+    unit: h-1
+  - parameter_id: Q22
+    name: Cl
+    value: '54.9'
+    value_kind: scalar
+    unit: L*h-1
+  - parameter_id: Q61
+    name: V
+    value: '260'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q87
+    name: Frel
+    value: '0.670'
+    value_kind: scalar
+  population: SAEM estimates
+Mak_2023::focei_estimates:
+  compound: metformin
+  params:
+  - parameter_id: Q49
+    name: ka,fasted
+    value: '1.30'
+    value_kind: scalar
+    unit: h-1
+  - parameter_id: Q22
+    name: Cl
+    value: '54.6'
+    value_kind: scalar
+    unit: L*h-1
+  - parameter_id: Q61
+    name: V
+    value: '259'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q87
+    name: Frel
+    value: '0.660'
+    value_kind: scalar
+  population: FOCEi
+Nikolaidis_2026:
+  compound: metformin
+  params:
+  - parameter_id: Q49
+    name: ka
+    value: '0.35'
+    value_kind: scalar
+    unit: h-1
+  - parameter_id: Q76
+    name: V/F
+    value: '168.8'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q353
+    name: Vnorm/F
+    value: '136.0'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q27
+    name: Cl/F
+    value: '83.6'
+    value_kind: scalar
+    unit: L/h
+  - parameter_id: Q355
+    name: Clnorm/F
+    value: '71.1'
+    value_kind: scalar
+    unit: L/h
+  # Table 3 final model, "β, effect of exercise": exercise-session covariate effects.
+  - parameter_id: Q900
+    symbol: theta_v_f_exercise_session_a
+    label_verbatim: βV/Fexercise session A
+    value: '-0.37'
+    role_hint: coefficient
+    covariate: exercise session A
+    appears_in:
+    - Q76
+  - parameter_id: Q900
+    symbol: theta_cl_f_exercise_session_a
+    label_verbatim: βCL/Fexercise session A
+    value: '-0.29'
+    role_hint: coefficient
+    covariate: exercise session A
+    appears_in:
+    - Q27
+  - parameter_id: Q900
+    symbol: theta_cl_f_exercise_session_b
+    label_verbatim: βCL/Fexercise session B
+    value: '-0.19'
+    role_hint: coefficient
+    covariate: exercise session B
+    appears_in:
+    - Q27
+Nikolaidis_2026::base:
+  compound: metformin
+  params:
+  - parameter_id: Q49
+    name: ka
+    value: '0.44'
+    value_kind: scalar
+    unit: h-1
+  - parameter_id: Q76
+    name: V/F
+    value: '185.6'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q27
+    name: CL/F
+    value: '71.5'
+    value_kind: scalar
+    unit: l h-1
+  model_stage: base
+Sinnappah_2020::duong_et_al4:
+  compound: metformin
+  params:
+  - parameter_id: Q69
+    name: Q/F
+    value: '13'
+    unit: L h-1
+  - parameter_id: Q290
+    name: V1/F
+    value: '123'
+    unit: L
+  - parameter_id: Q82
+    name: V2/F
+    value: '335'
+    unit: L
+  - parameter_id: Q49
+    name: kabs
+    value: '0.51'
+    unit: h-1
+  - parameter_id: Q79
+    name: CLNR
+    value: '1.6'
+    unit: L h-1
+  - parameter_id: Q26
+    name: CLR
+    value: '17'
+    unit: L h-1
+  - parameter_id: Q40
+    name: Fab
+    value: '0.55'
+    value_kind: scalar    
+Sinnappah_2020::parameter_estimates_rse:
+  compound: metformin
+  params:
+  - parameter_id: Q69
+    name: Q/F
+    value: '5.2'
+    unit: L h-1
+  - parameter_id: Q290
+    name: V1/F
+    value: '17.5'
+    unit: L
+  - parameter_id: Q82
+    name: V2/F
+    value: '48.6'
+    unit: L
+  - parameter_id: Q49
+    name: kabs
+    value: '0.07'
+    unit: h-1
+  - parameter_id: Q79
+    name: CLNR
+    value: '0.49'
+    unit: L h-1
+  - parameter_id: Q26
+    name: CLR
+    value: '0'
+    unit: L h-1
+  - parameter_id: Q356
+    name: CL_HD
+    value: '11.4'
+    unit: L h-1
+  - parameter_id: Q40
+    name: Fab
+    value: '0.55'
+    value_kind: scalar    

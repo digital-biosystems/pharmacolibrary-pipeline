@@ -1,0 +1,288 @@
+# _truth_pk.yaml — HAND-CURATED popPK ground truth. The pipeline NEVER writes this.
+# Match key is parameter_id (Q-code); Q900 rows keyed by (parameter_id, symbol).
+# fm recoded by compound 2026-10-04 (user-approved): see the "metabolic split" comment.
+#
+# Curated from Jung_2024.pdf (2026-09-01).
+#
+# Jung YS, Jin BH, Park MS, Kim CO, Chae D. CPT Pharmacometrics Syst Pharmacol
+# 2024;13(1):29-40. doi:10.1002/psp4.13053 — population PK-PD of clopidogrel and its
+# metabolites in 36 healthy Korean males (75 mg PO once daily), MonolixSuite 2021R2 SAEM,
+# sequential PK -> PD fit.
+#
+# STRUCTURE (Methods, "PK model" + Figure 1): depot -> HEPATIC compartment -> either
+# metabolised (to H4 / carboxylic acid / others) or distributed to the central (plasma) and
+# peripheral compartments. Parent clopidogrel is 2-compartment, clopidogrel carboxylic acid is
+# 2-compartment, clopidogrel H4 is 1-compartment.
+#
+# THESE ARE NOT APPARENT (/F) PARAMETERS, despite their size. First-pass loss is modelled
+# STRUCTURALLY by the hepatic compartment ("To account for first-pass metabolism, a hepatic
+# compartment was inserted between the depot and central compartments... we further assumed
+# that all parent drugs ultimately underwent metabolism in the hepatic compartment"). There is
+# no F term anywhere in the model — complete absorption into the hepatic compartment is
+# assumed, and the bioavailability of the parent to plasma emerges from the hepatic extraction
+# instead. So CLc = 9257.28 L/h is large because only a small residual fraction of the dose
+# reaches the parent plasma compartment, NOT because a small F was divided out. Curated as
+# Q22/Q63/Q64, not Q27/Q76/Q82.
+#
+# Vc is reported as "Vc (=VH)": the hepatic volume was SET EQUAL to the central volume because
+# the two were not separately identifiable, so this one value is both.
+#
+# Values are Table 2, "Population mean" column. Parenthesised numbers there are RSE%, not part
+# of the estimate.
+#
+# Deliberately NOT curated:
+#   The "Standard deviation" column (IIV omega: 0.331 Vc, 0.343 CLc, 0.307 Qc, 0.255 fm1,
+#     1.130 fm2, 0.285 Vp2, 0.123 CLm2) and Cor(Vc, CLc) = 0.702 — between-subject variability
+#     and its correlation, excluded here as in every other truth file in this KB.
+#   Residual error (sigma_clopidogrel 0.357, sigma_H4 0.363, sigma_carbo 0.209).
+#   The absorption half-life 2.13 min (Q95) — stated in the Results text but DERIVED from ka,
+#     not an estimated parameter of the model.
+#   The CYP2C19 covariate coefficients (fm1~IM/PM, fm2~IM/PM) — those are curated as PGx theta
+#     in _truth_pgx.yaml, following the precedent set by allopurinol/Wen_2023.
+#
+# Q-code notes:
+#   ka = 19.64 h-1 is a RATE CONSTANT -> Q49 (kabs). Q95 is t1/2ka, a TIME; the two are not
+#     interchangeable and the seeded scaffold had this wrong.
+#   Qc (hepatic <-> central) is Q369 QH (added 26 Sep 2026; it was a Q900 row while the
+#     ontology had no hepatic-exchange code) — NOT Q30, which is the central <-> peripheral
+#     intercompartmental clearance, here Qp.
+#   Metabolite disposition is coded like the parent's and TAGGED with the metabolite
+#     (`compound:`), which the scorer keys separately (eval_truth._pkey, 2026-09-26). Before
+#     that a truth block keyed params by Q-code alone and could not hold two metabolites' V and
+#     CL, so H4 was carried as Q367/Q351 (the APPARENT, fm-divided metabolite codes — wrong here,
+#     fm is explicit in this model) and the carboxylic acid as Q900 rows. Values are unchanged:
+#       clopidogrel H4, 1-compartment:              V -> Q61, CL -> Q22
+#       clopidogrel carboxylic acid, 2-compartment: Vm2 -> Q63 (central), Vp2 -> Q64,
+#                                                   CLm2 -> Q22, Qm2 -> Q30
+
+Jung_2024:
+  compound: clopidogrel
+  structure:
+    template: parent_metabolite_hepatic
+    metabolites:
+    - {name: clopidogrel H4, formed_from: clopidogrel, site: hepatic, n_cmt: 1}
+    - {name: clopidogrel carboxylic acid, formed_from: clopidogrel, site: hepatic, n_cmt: 2}
+  params:
+  # ── parent clopidogrel, 2-compartment ──────────────────────────────────────────────
+  - parameter_id: Q63
+    name: Vc (=VH)
+    value: '1463.92'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q64
+    name: Vp
+    value: '2823.98'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q22
+    name: CLc
+    value: '9257.28'
+    value_kind: scalar
+    unit: L/h
+  - parameter_id: Q30
+    name: Qp
+    value: '587.93'
+    value_kind: scalar
+    unit: L/h
+  - parameter_id: Q369
+    name: Qc
+    value: '845.70'
+    value_kind: scalar
+    unit: L/h
+  - parameter_id: Q49
+    name: ka
+    value: '19.64'
+    value_kind: scalar
+    unit: 1/h
+  - parameter_id: Q83
+    name: Tlag
+    value: '0.196'
+    value_kind: scalar
+    unit: h
+  # ── metabolic split (typical values, FIXED to literature fractions, not estimated) ──
+  # fm1 and fm2 are the model's own symbols (Table 2), NOT one fraction per metabolite:
+  # fm2 = fraction of clopidogrel metabolised to H4 + carboxylic acid, fm1 = H4's share of
+  # that. They are Q900 rows keyed by symbol. The fraction of the dose forming EACH metabolite
+  # (Q45, tagged with the metabolite) is fm1·fm2 and (1−fm1)·fm2 — stated in the Results and
+  # Table 3 for EMs, the reference phenotype the typical values describe: 0.120 / 0.84.
+  - parameter_id: Q900
+    symbol: fm1
+    name: fm1
+    value: '0.125'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q900
+    symbol: fm2
+    name: fm2
+    value: '0.960'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q45
+    compound: clopidogrel H4
+    name: fmH4 (= fm1·fm2)
+    value: '0.120'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q45
+    compound: clopidogrel carboxylic acid
+    name: fmcarbo (= (1−fm1)·fm2)
+    value: '0.840'
+    value_kind: scalar
+    unit: ''
+  # ── clopidogrel H4 (active metabolite), 1-compartment ──────────────────────────────
+  - parameter_id: Q61
+    compound: clopidogrel H4
+    name: Vm1
+    value: '51.45'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q22
+    compound: clopidogrel H4
+    name: CLm1
+    value: '74.25'
+    value_kind: scalar
+    unit: L/h
+  # ── clopidogrel carboxylic acid, 2-compartment ─────────────────────────────────────
+  - parameter_id: Q63
+    compound: clopidogrel carboxylic acid
+    name: Vm2
+    value: '17.34'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q64
+    compound: clopidogrel carboxylic acid
+    name: Vp2
+    value: '51.89'
+    value_kind: scalar
+    unit: L
+  - parameter_id: Q22
+    compound: clopidogrel carboxylic acid
+    name: CLm2
+    value: '7.248'
+    value_kind: scalar
+    unit: L/h
+  - parameter_id: Q30
+    compound: clopidogrel carboxylic acid
+    name: Qm2
+    value: '4.476'
+    value_kind: scalar
+    unit: L/h
+
+# Table 3 — "Fraction of dose metabolized to clopidogrel H4, clopidogrel carboxylic acid, and
+# others stratified by CYP2C19 phenotype". These are the phenotype-specific fractions the paper
+# CALCULATED from the fm1/fm2 typical values and the CYP2C19 coefficients, via the logit link
+# the Methods specify ("we assumed a logit-normal distribution for fm1 and fm2"):
+#
+#   fm1(IM) = invlogit(logit(0.125) - 0.450) = 0.083     fm1(PM) = invlogit(logit(0.125) - 0.996) = 0.050
+#   fm2(IM) = invlogit(logit(0.960) - 1.428) = 0.852     fm2(PM) = invlogit(logit(0.960) - 2.432) = 0.678
+#
+# and then, per the Methods' definitions,
+#   fmH4 = fm1 * fm2,  fmcarbo = (1 - fm1) * fm2,  fmothers = 1 - fm2.
+#
+# EM is the reference phenotype: its fm1/fm2 are the Table 2 typical values unchanged.
+# Coded as the Jung_2024 block (2026-10-04): fm1/fm2 are Q900 symbol rows, each metabolite's
+# fraction of the dose (fmH4, fmcarbo) is Q45 tagged with the metabolite, fmothers stays Q900.
+Jung_2024::EM:
+  compound: clopidogrel
+  population: extensive metabolizer
+  params:
+  - parameter_id: Q900
+    symbol: fm1
+    name: fm1
+    value: '0.125'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q900
+    symbol: fm2
+    name: fm2
+    value: '0.960'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q45
+    compound: clopidogrel H4
+    name: fmH4
+    value: '0.120'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q45
+    compound: clopidogrel carboxylic acid
+    name: fmcarbo
+    value: '0.840'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q900
+    symbol: fmothers
+    name: fmothers
+    value: '0.040'
+    value_kind: scalar
+    unit: ''
+
+Jung_2024::IM:
+  compound: clopidogrel
+  population: intermediate metabolizer
+  params:
+  - parameter_id: Q900
+    symbol: fm1
+    name: fm1
+    value: '0.083'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q900
+    symbol: fm2
+    name: fm2
+    value: '0.852'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q45
+    compound: clopidogrel H4
+    name: fmH4
+    value: '0.071'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q45
+    compound: clopidogrel carboxylic acid
+    name: fmcarbo
+    value: '0.781'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q900
+    symbol: fmothers
+    name: fmothers
+    value: '0.148'
+    value_kind: scalar
+    unit: ''
+
+Jung_2024::PM:
+  compound: clopidogrel
+  population: poor metabolizer
+  params:
+  - parameter_id: Q900
+    symbol: fm1
+    name: fm1
+    value: '0.050'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q900
+    symbol: fm2
+    name: fm2
+    value: '0.678'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q45
+    compound: clopidogrel H4
+    name: fmH4
+    value: '0.034'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q45
+    compound: clopidogrel carboxylic acid
+    name: fmcarbo
+    value: '0.644'
+    value_kind: scalar
+    unit: ''
+  - parameter_id: Q900
+    symbol: fmothers
+    name: fmothers
+    value: '0.322'
+    value_kind: scalar
+    unit: ''

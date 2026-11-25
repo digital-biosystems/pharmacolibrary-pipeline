@@ -1,0 +1,39 @@
+{
+  "model_id": "Tolvaptan_Lanke2019_reference",
+  "template": "PK_1C_enteral",
+  "template_fmu": "PK_1C_enteral.fmu",
+  "parameters": {
+    "weight": 70.0,
+    "F": 1.0,
+    "Cl": 3.7222222222222225e-06,
+    "VdPerKg": 0.0017142857142857142,
+    "adminDuration": 600.0,
+    "adminCount": 1.0,
+    "MM": 0.448941,
+    "adminMass": 1.5e-05,
+    "ka": 0.00037222222222222225,
+    "Tlag": 0.0
+  },
+  "observables": [
+    "C_central"
+  ],
+  "reference_peaks": {
+    "C_central": 9.97076185085125e-05
+  },
+  "reference_peak_times": {
+    "C_central": 7604.008016032064
+  },
+  "molar_masses": {
+    "C_central": 0.448941
+  },
+  "paper_doses_mg": [
+    15.0,
+    30.0,
+    45.0,
+    60.0,
+    120.0
+  ],
+  "paper_doses_kind": "discrete",
+  "stop_time": 122400.0,
+  "note": "Values for the shared PK_1C_enteral.fmu. Vd/Vdp appear as VdPerKg/VdpPerKg because the template computes the absolute volume from body weight and FMI cannot set a calculated parameter."
+}

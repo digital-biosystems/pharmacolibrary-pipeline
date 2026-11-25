@@ -1,0 +1,114 @@
+# _truth_pgx.yaml — HAND-CURATED PGx ground truth. The pipeline NEVER writes this.
+# Key: {stem}::{gene} (the target Q-code is a scored FIELD, not part of the key).
+# Record-level fields are scored only when present. `expected: none` marks a gene the
+# paper does not report FOR THIS DRUG.
+#
+# theta is the FRACTIONAL effect per genotype relative to the reference category, which is
+# how the papers themselves parameterise it ("1 for CC, 1.32 for CT and 1.64 for TT" ->
+# {CC: 0, CT: 0.32, TT: 0.64}).
+#
+# Curated from Vora_2021.pdf, Wen_2023.pdf and Chung_2016.pdf (2026-08-26).
+
+# Vora B et al., Clin Transl Sci 2021;14:1431-1443 — BCRP p.Q141K (ABCG2 rs2231142) and
+# oxypurinol PK/PD in healthy volunteers.
+#
+# The genotype effect the paper MODELS is Table 3, final PK/PD covariate model:
+#   BaselineSUA = theta_BaselineSUA x (1 + theta_genotype) x (1 + theta_SCr x (SCr - 0.78))
+#   theta_genotype(CC) = 0, (CA) = 0.354, (AA) = 0.244
+# so the variant acts on BASELINE SERUM URATE — a PD parameter (Q324) — not on clearance,
+# and CC is the paper's own designated reference ("homozygous reference", Table 2 legend).
+# The abstract says the same: "Baseline SUA was affected by p.Q141K genotype and renal
+# function". Table 2's genotype-stratified NCA columns are descriptive, not the model.
+#
+# Gene symbol: the paper writes BCRP (the protein) throughout, including its title; the HGNC
+# symbol is ABCG2, the key every other record uses. gene_alias keeps the paper's word (the
+# scorer binds either).
+Vora_2021::ABCG2:
+  expected: theta
+  gene_alias: BCRP
+  mechanism: transport
+  applies_to: pd
+  target_parameter_id: Q324
+  equation: BaselineSUA = TV * (1 + theta) * (1 + theta_SCr * (SCr - 0.78))
+  reference_category: CC
+  phenotype_system: genotype
+  status: extracted
+  safety_flag: false
+  theta:
+    CC: 0.0
+    CA: 0.354
+    AA: 0.244
+
+# Wen Y-F et al., Br J Clin Pharmacol 2023 — Table 2 "Effects of covariates", with the
+# per-genotype values spelled out in Section 3.2/3.3.
+#
+# SLC22A12 (URAT1) rs505802 on the apparent clearance of oxypurinol:
+#   "CL/fm ... x (1 for SLC22A12 rs505802 CC, 1.32 for CT and 1.64 for TT)"
+# i.e. +0.32 per T allele under the paper's additive genetic model. CL/fm is the METABOLITE
+# apparent clearance (Q351), the same code _truth_pk.yaml uses for this paper.
+#
+# The paper's equation (Results): CL/fm (L/h) = 1.05 × (standardized CrCL/100)^0.45 ×
+# (FFM/70)^0.75 × (1 for SLC22A12 rs505802 CC, 1.32 for CT and 1.64 for TT) — the genotype
+# factor is (1 + θ). This coefficient is curated HERE only; _truth_pk.yaml keeps the CC model.
+#
+# The table prints the coefficient PER T ALLELE (0.32) under the footnote "An additive genetic
+# model was assumed … The fractional effect of genotype was calculated as 1 + estimated effect
+# per allele": genetic_model and theta_per_allele record that form; theta is its expansion.
+Wen_2023::SLC22A12:
+  expected: theta
+  mechanism: transport
+  applies_to: pk
+  target_parameter_id: Q351
+  equation: CL/fm = 1.05 * (CrCL/100)^0.45 * (FFM/70)^0.75 * (1 + theta)
+  genetic_model: additive
+  theta_per_allele: 0.32
+  reference_category: CC
+  phenotype_system: genotype
+  status: extracted
+  safety_flag: false
+  theta:
+    CC: 0.0
+    CT: 0.32
+    TT: 0.64
+
+# PDZK1 rs12129861 on IC50 (-0.27 per A allele, Table 2), with the per-genotype IC50 given
+# in Section 3.3: "IC50 = 17.6 for PDZK1 rs12129861 GG, 12.8 for GA and 8.1 for AA"
+# (17.6 × 0.73 = 12.8, 17.6 × 0.46 = 8.1).
+#
+# mechanism is not pinned: PDZK1 is a scaffold protein of the renal urate transporters, not
+# the drug's target and not itself a transporter, so neither 'target' nor 'transport' is what
+# the paper states. Where the effect enters the model is pinned (applies_to, the target).
+Wen_2023::PDZK1:
+  expected: theta
+  applies_to: pd
+  target_parameter_id: Q322
+  equation: IC50 = 17.6 * (1 + theta)
+  genetic_model: additive
+  theta_per_allele: -0.27
+  reference_category: GG
+  phenotype_system: genotype
+  status: extracted
+  safety_flag: false
+  theta:
+    GG: 0.0
+    GA: -0.27
+    AA: -0.54
+
+# Chung W-H et al., J Dermatol 2016;43:758-766 — a REVIEW of severe cutaneous adverse drug
+# reactions. It carries no data table (transcribe yields 0 records), and its only
+# allopurinol-specific pharmacogenetic statement is the HLA-B*58:01 association with
+# allopurinol-induced SCAR. No theta, no PK/PD parameter: a safety flag and nothing else.
+Chung_2016::HLA-B:
+  expected: safety
+  mechanism: safety_allele
+  status: extracted
+  route_to: safety_context
+  safety_flag: true
+
+# The paper's CYP2C9*3 discussion is about PHENYTOIN-induced SCAR ("CYP2C9*3 ... was
+# significantly related to phenytoin-induced SCAR ... by attenuating the clearance of
+# phenytoin"), and its HLA-B*15:02 mention is carbamazepine. Neither is an allopurinol
+# pharmacogenetic finding, so for THIS drug the paper reports no CYP2C9 effect and any
+# CYP2C9 record is a cross-drug leak.
+Chung_2016::CYP2C9:
+  expected: none

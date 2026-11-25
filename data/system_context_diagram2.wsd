@@ -1,0 +1,71 @@
+@startuml system_context_diagram
+skinparam actorStyle awesome
+<style>
+arrow {
+  LineStyle 10-5
+  HorizontalAlignment right
+}
+actor{      FontSize: 12;      
+      BackGroundColor: #9fd5f5;
+      HorizontalAlignment center;
+    }
+
+</style>
+actor User  #pink;line:red;line.bold;text:red [
+    <b>User</b>
+    ....
+    <<human>>    
+]
+
+actor Scholar [
+<b>Scholar</b>
+....
+<<agent>>
+search relevant scientific
+paper, reads it and extracts
+study data and results
+]
+actor Engineer [
+    <b>Engineer</b>
+    ....
+    <<agent>> 
+    constructs PkPdPGx models
+    and executes simulations
+]
+actor Reviewer [
+    <b>Reviewer</b>
+    ....
+    <<agent>>
+    reviews PK simulation
+    results and compares
+    them with study data
+]
+
+component pharmacolibrary [
+    <b>Pharma Knowledge Orchestrator</b>
+    ....
+    <<system>>
+    orchestrates agents
+    for particular tasks
+]
+
+database pkpdpgxdata [
+    drug Pk-Pd-PGx data repository
+    ....
+    PK, PD and PGX data, metadata,
+    models and simulation results
+]
+
+User--> pharmacolibrary : uses
+
+pharmacolibrary --> Reviewer : invokes agent
+Engineer --> pkpdpgxdata : store model\n and simulation results
+Reviewer --> pkpdpgxdata : compare simulation\n results with study data
+Scholar --> pkpdpgxdata : store extracted\n study data and results
+pharmacolibrary --> Scholar : invoke and\ntune agent\nbased on review
+pharmacolibrary --> Engineer : invoke and\ntune agent\nbased on review
+Reviewer -l-> Scholar : get study data
+Reviewer -> Engineer : get simulation data
+
+Reviewer -u-> pharmacolibrary : report replicability
+@enduml

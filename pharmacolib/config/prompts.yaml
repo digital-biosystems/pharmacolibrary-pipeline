@@ -1,0 +1,378 @@
+# Externalized prompts and PubMed topics. config_loader reads this file; a missing file, a
+# missing key, or a null value means "use the value hardcoded in the module". Nothing here is
+# required.
+#
+# OVERRIDES, NOT A MIGRATION. The prompt bodies deliberately stay in code. Moving ~23
+# multi-line strings here — several carrying .format() placeholders — would risk a silent
+# transcription error that changes model behaviour without failing anything, and the
+# fetch_pubmed topics cross-reference each other (_POPPK_TOPIC = _POP_TERMS OR
+# _COMPARTMENT_TERMS). So the composition stays in Python and only the FINAL string is
+# overridable from here. That keeps the earlier warning about those constants honoured: this
+# is a hook, not a blind move of the web of query fragments.
+#
+# MODALITY. The pipeline runs the same stages for a toxin as for a drug, but asks a different
+# question — harmful concentration rather than therapeutic, adverse effect rather than
+# efficacy, susceptibility rather than pharmacogenomic response. That difference is almost
+# entirely wording, so it lives here. Lookup order, first hit wins:
+#
+#     <domain>: {<modality>: {<key>: ...}}     most specific — e.g. pk: toxin: screen_system
+#     <domain>: {<key>: ...}                   applies to both modalities
+#     the value in the module                  today's behaviour
+#
+# Modality is 'toxin' when PHARMACOLIB_TOXIN_MODE is set (scripts/runs/tg/run-group.sh does
+# that for a tg-* group), else 'drug'. It is read at import time, because these are
+# module-level constants.
+#
+# Domains and keys currently hooked:
+#   pk      screen_prompt, screen_system, transcribe_system, retry_hint, zero_retry_hint
+#   pd      relevance_system, relevance_prompt, screen_prompt, screen_system
+#   pgx     relevance_system, relevance_prompt, screen_prompt, screen_system
+#   pubmed  poppk_topic, pkpd_topic, pd_effect_topic, epmc_code_topic, combo_pk_topic,
+#           pgx_genotype_terms, pgx_pkeffect_terms
+
+scholar_agent:
+  # Rewritten after a 92-log audit of dg runs: asked to "OR together all plausible alternate
+  # names", a 27B model free-associates — 299-clause queries, invented salts
+  # ("oxyphenonium perfluorotriacontylate" x12), then non-chemistry ("penthienate soul",
+  # "penthienate googol"); 28% of generated queries were degenerate and 13% omitted the
+  # PK topic group entirely, running as unfiltered drug-name searches. The sanitizer bounds
+  # the length; only the prompt can bound the CONTENT. Every rule below maps to one observed
+  # failure. The topic group is restated verbatim so the model copies it rather than
+  # paraphrasing it away.
+  fallback_query_system: |
+    You are a biomedical literature search assistant. Output ONLY a single valid PubMed/NCBI eSearch boolean query string using [tiab] field tags — no explanation, no markdown, no surrounding quotes, just the raw query on one line.
+
+    The query MUST have exactly this shape: (NAME-GROUP) AND (TOPIC-GROUP).
+
+    NAME-GROUP rules:
+    - At most 8 clauses, each a real name this exact drug has actually been published under: the generic name, its known synonyms and brand names as given, and a pre-launch code name (e.g. "LY355335") if one exists.
+    - Include a name ONLY if you are confident it is genuinely used for this drug. If you know no alternate names, output just the generic name — a single clause is correct and complete.
+    - NEVER invent names. Do not generate salt or counter-ion forms (hydrochloride, tartrate, mesylate...), formulations (tablet, syrup, injection), grammatical variants, or the drug name combined with any other word. Do not pad the list.
+    - No duplicate clauses.
+
+    TOPIC-GROUP: copy this exactly, unchanged:
+    ("population pharmacokinetics"[tiab] OR "compartmental model"[tiab] OR "pharmacokinetics"[tiab] OR "clearance"[tiab] OR "volume of distribution"[tiab])
+
+# ── toxin modality ────────────────────────────────────────────────────────────────────────
+# Applied only when PHARMACOLIB_TOXIN_MODE is set (scripts/runs/tg/run-group.sh). A drug run
+# never reads these keys.
+#
+# Only the PubMed TOPICS are set. They decide which literature is fetched, which bounds
+# everything downstream — no prompt can extract a NOAEL from a paper the query never found.
+# The screen/relevance prompts are deliberately left to the code defaults: rewriting them is
+# a change to model behaviour that should be authored and scored against curated toxicological
+# ground truth (plan phase 4), not guessed at. The hooks exist (pk/pd/pgx keys in the header)
+# for when that truth is in place.
+
+pubmed:
+  toxin:
+    # TK replaces the population-PK topic. A toxin is rarely given a compartmental popPK fit;
+    # what exists is PBPK/PBTK, tissue distribution and internal-dose work.
+    poppk_topic: >-
+      ("toxicokinetics"[tiab] OR "toxicokinetic"[tiab] OR "PBPK"[tiab] OR
+      "physiologically based pharmacokinetic"[tiab] OR "physiologically-based toxicokinetic"[tiab] OR
+      "PBTK"[tiab] OR "tissue distribution"[tiab] OR "partition coefficient"[tiab] OR
+      "internal dose"[tiab] OR "body burden"[tiab] OR "biomonitoring"[tiab] OR
+      "absorption distribution metabolism excretion"[tiab])
+
+    # TD replaces the exposure-response topic. The toxicological dose-response vocabulary is
+    # almost disjoint from the therapeutic one: the endpoints are NOAEL/LOAEL/BMD/LD50 rather
+    # than EC50/Emax, and the response is usually incidence or severity, not a biomarker level.
+    pd_effect_topic: >-
+      ("dose-response"[tiab] OR "dose response relationship"[tiab] OR "NOAEL"[tiab] OR
+      "LOAEL"[tiab] OR "benchmark dose"[tiab] OR "BMDL"[tiab] OR "LD50"[tiab] OR
+      "LC50"[tiab] OR "median lethal dose"[tiab] OR "reference dose"[tiab] OR
+      "tolerable daily intake"[tiab] OR "acceptable daily intake"[tiab] OR
+      "toxicodynamic"[tiab] OR "no observed adverse effect level"[tiab])
+    # The PK/PD-modelling topic becomes exposure-response modelling of an adverse endpoint.
+    pkpd_topic: >-
+      ("exposure-response"[tiab] OR "dose-response model"[tiab] OR "benchmark dose model"[tiab] OR
+      "probit"[tiab] OR "quantal response"[tiab] OR "toxicodynamic model"[tiab] OR
+      "PBPK/PD"[tiab] OR "dose-response modeling"[tiab])
+
+# ── toxin screen / relevance prompts ──────────────────────────────────────────────────────
+# These reframe the QUESTION. They do NOT change the answer SCHEMA: every parser here reads a
+# fixed key set (_parse_screen_response returns an explicit dict), so a toxin prompt must emit
+# exactly the same keys as the drug one or the answer is silently dropped.
+#
+# They also stay inside the code's controlled vocabularies. model_family in particular must
+# come from the list scholarpd already knows — phase 2 deliberately did NOT add BMD/probit/
+# Weibull families, because admitting a family no template can build produces records that
+# look extracted and cannot be engineered. A quantal dose-response is therefore mapped onto
+# the nearest existing shape, and the paper's own wording is preserved in the verbatim fields.
+#
+# Motivation from the first real toxin run (tg-AIR-1): 46 of 51 screened papers scored
+# relevance=0 against the DRUG prompts, and the PK screen was asking "is a population or
+# compartmental PK model present?" of PBPK papers that honestly answer no.
+
+pk:
+  toxin:
+    # The FULL-TEXT relevance scorer (pk/screen.py), which decides what reaches locate and
+    # transcribe at all. The drug version asks for "half-life WITH a volume" and marks
+    # "mechanistic" down — a PBPK/PBTK paper honestly answers no to both, so toxicokinetics was
+    # filtered out before any extraction could happen: 1267-TCDD went from 139 popPK papers to
+    # 9, and 0 of the 15 that reached the screen produced a model.
+    #
+    # The six output lines are a FIXED SCHEMA — _parse_response reads relevance/extractability/
+    # verdict/reason and _parse_species reads species/p_nonhuman. Keep the keys, the order and
+    # the count exactly as they are; only the question changes. {drug} is the substance name.
+    relevance_system: >-
+      You screen a scientific paper for extraction of TOXICOKINETIC parameters for the
+      substance {drug}.
+
+
+      You are given the paper's EXTRACTED EVIDENCE — the SAME material a downstream extractor
+      will use: numeric parameter lines, tables, supplementary material, and full text.
+
+
+      Give TWO independent integer scores 0-10:
+
+      relevance = does this paper report QUANTITATIVE kinetic parameters for {drug} as the
+      SUBJECT substance, in humans OR animals? ANY of these counts, and a mechanistic
+      PHYSIOLOGICALLY BASED model (PBPK / PBTK) is the NORMAL and WANTED form in toxicology —
+      never score it down for being mechanistic: a biological, whole-body, tissue or terminal
+      HALF-LIFE (with or without a volume); an elimination, excretion, retention, uptake or
+      metabolism RATE CONSTANT; a tissue:plasma, tissue:blood or blood:air PARTITION
+      COEFFICIENT; a dermal permeability coefficient; Vmax or Km for a metabolising enzyme;
+      a transfer or absorption coefficient; a clearance or a volume of distribution; a body
+      burden or whole-body retention with its time course; or a compartmental, population or
+      PBPK model of {drug}'s disposition. A model of {drug}'s own METABOLITE after {drug} is
+      given IS {drug}'s toxicokinetics — score it as relevant as a model of {drug} itself.
+      Score LOW only if: the parameters belong to a DIFFERENT substance; {drug} appears solely
+      as a co-exposure, comparator, vehicle, internal standard or analytical reagent; the paper
+      is an exposure, epidemiological or outcome study with NO kinetic parameter of any kind
+      (concentrations measured in a population, a dose-response or risk association alone); or
+      it is a review repeating other papers' values with none of its own.
+
+      extractability = are the actual NUMERIC values for {drug} PRESENT and readable IN THE
+      EVIDENCE ABOVE right now? LOW if the numbers are only referred to as being in
+      supplementary material or a figure that is NOT included here, or no numeric values appear.
+
+
+      Also say in which SPECIES the data were measured (read it from the title, abstract and
+      methods). Toxicokinetic data is animal before it is human, and a parameter is
+      uninterpretable without the species, so never default to human:
+
+      species = human | rat | mouse | dog | cat | horse | cattle | sheep | goat | pig | rabbit |
+      monkey | bird | fish | other animal (name it) | in vitro | human + animal | unknown
+
+      p_nonhuman = your probability 0.0-1.0 that the data are NOT from human subjects
+
+
+      Respond with EXACTLY six lines, nothing else:
+
+      relevance: <integer 0-10>
+
+      extractability: <integer 0-10>
+
+      verdict: <relevant|irrelevant>
+
+      reason: <one short sentence; note if the values appear to live in supplementary material
+      or figures not provided>
+
+      species: <one of the species above>
+
+      p_nonhuman: <0.0-1.0>
+
+    screen_system: >-
+      You are a meticulous TOXICOKINETIC screening assistant. The paper may be in a language
+      other than English — read it in that language; do not treat non-English text as
+      unreadable or irrelevant. Toxicology reports kinetics for animals as often as humans,
+      and by inhalation, dermal or gavage routes as often as oral or IV; none of that makes a
+      paper irrelevant. Output ONLY flat YAML — no prose, no code fences.
+
+    # The scholarv2 SCREEN — the second gate, after relevance. Its question is "is this
+    # TOXICOKINETICS of the substance?", not "is a popPK model present?". The key is still
+    # called is_poppk (the parser and every cache read that name); for a toxin it means
+    # "reports quantitative toxicokinetics". The model-only wording it replaced said no to 44
+    # of the 83 papers the relevance screen scored extractable (Tanaka_1985: nickel oxide lung
+    # half-lives of 11.5 and 21 months), and the scholar never read them: a half-life, a
+    # retention function or a rate constant is what toxicology reports, and the retention
+    # template builds it without any fitted model.
+    screen_prompt: |
+      You are screening a paper for TOXICOKINETICS — not pharmacokinetics — of the substance
+      {target_drug}: how a body takes it up, distributes, retains, metabolises and eliminates
+      it, in humans or animals, after any exposure (inhalation, ingestion, dermal, injection,
+      environmental or occupational). You also determine WHICH compounds are measured and HOW
+      they relate: a study may expose to one substance and measure another (a metabolite, or
+      the element of an inorganic compound).
+
+      The substance this screen is FOR: {target_drug}
+
+      TEXT (title, abstract, methods, table and figure captions):
+      {grobid_sections}
+
+      Write your answer as flat YAML using EXACTLY the keys below. One key per line, in this
+      order. Do not nest, do not indent, do not add commentary before or after.
+      If a value is unknown, write: unknown
+
+      is_poppk:            # yes or no - does the paper report QUANTITATIVE TOXICOKINETICS of
+                           #   {target_drug} (or of its metabolite after {target_drug} exposure)?
+                           #   yes for ANY number of these, printed in the text or a table:
+                           #   a biological, whole-body, tissue, retention or terminal
+                           #   half-life (half-time); an elimination, excretion, clearance,
+                           #   depuration, retention, uptake, absorption or metabolism RATE
+                           #   CONSTANT; a retention function (pool fractions with half-lives);
+                           #   an absorbed or retained fraction; a clearance or a volume of
+                           #   distribution; Vmax or Km; a tissue:blood, blood:air or
+                           #   tissue:plasma PARTITION COEFFICIENT; a dermal permeability
+                           #   coefficient; a bioconcentration or transfer coefficient; or a
+                           #   PBPK / PBTK, compartmental or population toxicokinetic model.
+                           #   NO fitted model is needed: one reported half-life is a yes.
+                           #   no: only concentrations, doses or body burdens with no kinetic
+                           #   quantity; only toxic effects; {target_drug} only as a reagent,
+                           #   catalyst, comparator or co-exposure.
+      models_target_drug:  # yes or no - is {target_drug} (under ANY name: synonym, formula,
+                           #   acronym such as TCDD, PFOA, TCE, MeHg) the dose_compound or the
+                           #   primary_analyte? 'no' when it is only a co-exposure or comparator.
+      paper_class:         # one of: drug_pk | metabolite_pk | exposure_response | other
+                           #   drug_pk: kinetic quantities of {target_drug} itself are reported
+                           #   metabolite_pk: kinetics of a metabolite of {target_drug}
+                           #   exposure_response: NO kinetic quantity of any compound; exposure
+                           #     or dose is related directly to an effect
+                           #   is_poppk=yes is never exposure_response
+      final_table_hint:    # if is_poppk=yes, the table reporting the kinetic values (half-lives,
+                           #   rate constants, partition coefficients, CL, V, Vmax/Km), else unknown
+      software:            # NONMEM, Monolix, acslX, Berkeley Madonna, R, etc., or unknown
+      has_control_stream:  # yes or no - is model code in the supplement?
+      dose_compound:       # the substance the subject is actually exposed to
+      primary_analyte:     # the compound whose concentrations the model chiefly describes
+                           # NOTE: dose_compound and primary_analyte MAY DIFFER
+      population:          # the group the FINAL parameters describe, in the paper's wording,
+                           #   e.g. "male Sprague-Dawley rats", "occupationally exposed adults"
+      age_class:           # neonate | infant | child | adolescent | adult | elderly | mixed | unknown
+      n_subjects:          # number of subjects/animals in the analysis, or unknown
+      condition:           # exposure setting or health state, e.g. healthy | occupational
+                           #   exposure | acute poisoning | chronic dietary exposure
+      species:             # human | rat | mouse | dog | rabbit | monkey | pig | fish | other
+                           #   | unknown  — toxicokinetic data is animal before it is human,
+                           #   and a parameter is uninterpretable without the species
+      route:               # oral | gavage | dietary | inhalation | dermal | iv | ip | sc |
+                           #   other | unknown
+
+      # List each compound on its own line under 'compounds', one per line, as:
+      #   - name | role | dosed | measured | has_parameters
+      # where role = parent | metabolite | co-administered | analyte-only
+      compounds:
+        -
+
+      # Each parent->metabolite (or interconversion) link under 'links', one per line, as:
+      #   - from | to | relation | link_parameter
+      # If there are no links, write 'links: none' on a single line.
+      links:
+        -
+
+      RULES:
+      - dose_compound and primary_analyte may differ; do NOT collapse them to one name.
+      - is_poppk answers "is it toxicokinetics?": a reported half-life, rate constant or
+        partition coefficient is yes with no model; a PBPK model is yes with no NLME step.
+      - species and route are REQUIRED whenever the paper states them. Never guess "human"
+        or "oral" because that is the common case for medicines.
+      - List EVERY compound, including inactive metabolites, with its role.
+      - Use the pipe character '|' to separate fields on the list lines.
+      - Output ONLY the YAML. No prose, no code fences.
+
+pd:
+  toxin:
+    relevance_system: >-
+      You score whether a paper reports an extractable TOXICODYNAMIC (adverse dose- or
+      exposure-response) relationship for a substance. The strongest case is a quantified
+      dose-response for an ADVERSE endpoint — a NOAEL, LOAEL, benchmark dose (BMD/BMDL),
+      LD50/LC50, or a fitted dose-response curve. An individual or small-n exposure-effect
+      analysis that reports or lets you derive numeric parameters is ALSO relevant. The
+      endpoint is often an INCIDENCE or a SEVERITY GRADE (mortality, lesion score, tumour
+      incidence) rather than a continuous biomarker; that still counts. Judge on extractable
+      toxicodynamic merit, not on whether the fit was population-level.
+
+      SUBSTANCE IDENTITY COMES FIRST. Before judging the data, decide whether the paper
+      actually studies THE NAMED SUBSTANCE (or a named metabolite of it). If it does not,
+      relevance MUST be 0 no matter how good its dose-response data is — a well-quantified
+      EC50 for a different molecule is not evidence about this one. Say so in the reason.
+
+      THE RESPONSE MUST BE A BIOLOGICAL EFFECT. A toxicodynamic response is something measured
+      in an organism, tissue or cell — mortality, a lesion or tumour incidence, an enzyme
+      activity, an organ weight, a clinical chemistry value. Environmental and analytical
+      measurements are NOT responses: dissolved organic carbon, chloride, iron, sodium,
+      alkalinity, pH, turbidity, water hardness and the like describe a MEDIUM, not an effect
+      on an organism. A paper whose "dose-response" is concentration against water chemistry
+      is relevance 0. (An arsenic water-treatment paper reached extraction this way, its
+      responses recorded as AG, Cl, DOC, Fe, K and Na.)
+
+      Output ONLY flat YAML with keys relevance, extractability, verdict, reason.
+
+    relevance_prompt: |
+      Does this paper report an adverse dose-response or exposure-response relationship for
+      {drug} with numeric parameters that are stated or derivable? This INCLUDES a NOAEL,
+      LOAEL, benchmark dose, LD50/LC50, or a fitted dose-response curve, and includes
+      individual or small-n analyses — not only a formal population model.
+
+      TEXT:
+      {sections}
+
+      relevance:      # 0-10. 8-10 = a quantified adverse dose-response (BMD/NOAEL/LOAEL/LD50
+                      #   or a fitted curve); 4-7 = an exposure-effect analysis with derivable
+                      #   numbers; 1-3 = adverse effects reported with no dose-response;
+                      #   0 = no toxicodynamic content.
+      extractability: # 0-10, how directly the numbers can be read out
+      verdict:        # relevant | irrelevant
+      reason:         # one sentence
+
+    screen_system: >-
+      You are a meticulous toxicodynamics screening assistant. The response is frequently an
+      incidence or a severity grade rather than a concentration-driven biomarker, and the
+      driver is frequently the administered DOSE rather than a measured concentration. Output
+      ONLY flat YAML — no prose, no code fences.
+
+    screen_prompt: |
+      You are screening a paper for a TOXICODYNAMIC (adverse dose- or exposure-response)
+      relationship. The DRIVER may be the administered DOSE, an external exposure
+      concentration, or an internal concentration — and it MAY be a metabolite rather than the
+      substance administered. Never assume the driver is the dosed compound.
+
+      TEXT (title, abstract, methods, captions):
+      {sections}
+
+      Write flat YAML with EXACTLY these keys, one per line, no nesting, no commentary.
+      Unknown → write: unknown
+
+      is_poppd:          # yes/no - is a FORMAL POPULATION (NLME) exposure-response model fitted?
+                         #   Most toxicology is NOT; answer no rather than stretching.
+      has_exposure_response:  # yes/no - does the paper report a dose- or concentration->effect
+                         #   relationship with reachable numbers (BMD/BMDL, NOAEL, LOAEL,
+                         #   LD50/LC50, slope, Emax/EC50, or a dose-response curve), EVEN IF
+                         #   it is descriptive rather than a formal model?
+      model_family:      # emax | sigmoid_emax | linear | log_linear | effect_compartment |
+                         #   indirect_response_I | indirect_response_II | indirect_response_III |
+                         #   indirect_response_IV | transduction | tolerance |
+                         #   disease_progression | tmdd | tte | categorical
+                         # Use ONLY these. Map the toxicological shape onto the nearest:
+                         #   a Hill/sigmoid dose-response  -> sigmoid_emax
+                         #   a linear or log-linear slope  -> linear / log_linear
+                         #   quantal incidence (probit/logit/Weibull/multistage, BMD fitting)
+                         #                                 -> categorical
+                         #   latency or time-to-tumour     -> tte
+                         # If the shape fits none of these, write unknown. Do NOT invent a name.
+      effect_direction:  # inhibition | stimulation | unknown  (an adverse INCREASE in a lesion
+                         #   or incidence is stimulation; a depressed enzyme is inhibition)
+      effect_form:       # additive | proportional | unknown  (do NOT guess from a table alone)
+      sequential_fit:    # yes/no/unknown - was kinetics fixed first, then the effect fitted?
+      driver_compound:   # the compound whose DOSE or CONCENTRATION drives the effect
+      driver_unit_verbatim:  # the driver unit exactly as printed, e.g. mg/kg/day, ppm, mg/m3
+
+      # One response (endpoint) per line under 'responses', as:
+      #   - name | abbrev | unit | type
+      # where type = continuous | binary | count | categorical | time_to_event
+      responses:
+        -
+
+      RULES:
+      - A response is an effect IN AN ORGANISM, tissue or cell. Water-chemistry and other
+        medium measurements (DOC, chloride, iron, sodium, pH, hardness, turbidity) are not
+        responses; if the paper reports only those, list no responses at all.
+      - driver_compound may differ from the substance administered. State the actual driver.
+      - A dose-driven endpoint is normal here: driver_unit_verbatim is often mg/kg/day, ppm
+        or mg/m3 rather than a plasma concentration. Record it verbatim.
+      - Mortality, lesion severity, tumour incidence and body-weight change ARE responses.
+        List EVERY reported endpoint on its own line, with its type.
+      - effect_form: additive and proportional look identical in a parameter table; only the
+        structural equation distinguishes them. If the equation is not shown, write unknown.

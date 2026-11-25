@@ -1,0 +1,4 @@
+# Benchmark histories are appended to by every machine that runs a benchmark: keep both
+# sides' lines when two checkouts merge instead of reporting a conflict.
+data/benchmarks/history.jsonl merge=union
+data/benchmarks/history_drugs.jsonl merge=union

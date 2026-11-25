@@ -1,0 +1,96 @@
+drug: tamoxifen
+key: van_2026::QTcF
+frozen_from: knowledgebase/drugs/drug_tamoxifen/papers/_interpretpd.yaml
+frozen_on: '2026-09-21'
+record:
+  covariate_definitions: {}
+  driver:
+    driver_compound: paroxetine
+    driver_unit_verbatim: ng/mL
+    kind: conc_no_pk
+    pk_stem: null
+    resolved_via: conc_unit_no_pk_record
+    sequential_fit: false
+  effect_direction: unknown
+  effect_form: additive
+  interpretation_flags:
+  - gap-filled Q335 (slope) from this paper's review-tier values (primary lacked it)
+  model_family: linear
+  parameters:
+  - category_id: G11
+    fixed: false
+    label_verbatim: Intercept (off‐drug) (ms) — Estimate (SE)
+    link_method: llm
+    parameter_id: Q324
+    parameter_name: E0
+    rse_percent: '1.23'
+    source: bcp70398-tbl-0002:row2:col1
+    unit_system: response
+    unit_verbatim: ms
+    value: '0.66'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: Baseline QTcF (ms) — Estimate (SE)
+    link_method: boundary
+    parameter_id: Q324
+    parameter_name: E0
+    rse_percent: '0.06'
+    source: bcp70398-tbl-0002:row3:col1
+    unit_system: response
+    unit_verbatim: ms
+    value: '-0.15'
+    value_expression: null
+  - category_id: G4
+    fixed: false
+    label_verbatim: '40 mg (Cmax GM: 128.2 ng/mL) (n/N, 31/38) — Estimate (SE)'
+    link_method: boundary
+    parameter_id: Q32
+    parameter_name: Cmax
+    rse_percent: '1.34'
+    source: bcp70398-tbl-0002:row6:col1
+    unit_system: null
+    unit_verbatim: n/N, 31/38
+    value: '-0.58'
+    value_expression: null
+  - category_id: G4
+    fixed: false
+    label_verbatim: '60 mg (Cmax GM: 221.4 ng/mL) (n/N, 29/38) — Estimate (SE)'
+    link_method: boundary
+    parameter_id: Q32
+    parameter_name: Cmax
+    rse_percent: '1.82'
+    source: bcp70398-tbl-0002:row7:col1
+    unit_system: null
+    unit_verbatim: n/N, 29/38
+    value: '0.42'
+    value_expression: null
+  - category_id: G13
+    fixed: false
+    label_verbatim: Paroxetine slope (ms/ng/mL)
+    link_method: review_gapfill
+    parameter_id: Q335
+    parameter_name: slope
+    rse_percent: null
+    source: van_2026:review
+    unit_system: null
+    unit_verbatim: ms/ng/mL
+    value: '0.01'
+    value_expression: null
+  pd_tier: population
+  provenance:
+    screen_family: linear
+    stem: van_2026
+  response:
+    abbrev: ΔQTcF
+    biomarker_id: B0
+    biomarker_unit_template: ''
+    link_method: nil
+    loinc: ''
+    name: QTcF interval change from baseline
+    type: continuous
+    unit_verbatim: ms
+  response_abbrev: QTcF
+  status: extracted
+  stem: van_2026
+  template_id: PD_Linear

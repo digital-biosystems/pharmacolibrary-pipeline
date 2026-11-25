@@ -1,0 +1,219 @@
+drug: methotrexate
+key: Pan_2026::PASI
+frozen_from: knowledgebase/drugs/drug_methotrexate/papers/_interpretpd.yaml
+frozen_on: '2026-09-21'
+record:
+  covariate_definitions: {}
+  driver:
+    driver_compound: adalimumab
+    driver_unit_verbatim: μg/mL
+    kind: conc_no_pk
+    pk_stem: null
+    resolved_via: conc_unit_no_pk_record
+    sequential_fit: false
+  effect_direction: inhibition
+  effect_form: unknown
+  interpretation_flags:
+  - effect_form unknown — PD equation not located; do not infer from table
+  - gap-filled Q320 (Emax) from this paper's review-tier values (primary lacked it)
+    — NOTE the code implies stimulation while the record's effect_direction is inhibition;
+    the paper's own wording was kept
+  model_family: indirect_response_i
+  parameters:
+  - category_id: G11
+    fixed: true
+    label_verbatim: Baseline PASI — Estimate
+    link_method: boundary
+    parameter_id: Q324
+    parameter_name: E0
+    rse_percent: null
+    source: cts70563-tbl-0003:row1:col1
+    unit_system: response
+    unit_verbatim: unit
+    value: '14.3'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: Baseline PASI — RSE (%)
+    link_method: boundary
+    parameter_id: Q324
+    parameter_name: E0
+    rse_percent: null
+    source: cts70563-tbl-0003:row1:col2
+    unit_system: response
+    unit_verbatim: unit
+    value: '4.6'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: k out (/day) — Estimate
+    link_method: llm
+    parameter_id: Q328
+    parameter_name: kout
+    rse_percent: null
+    source: cts70563-tbl-0003:row2:col1
+    unit_system: null
+    unit_verbatim: /day
+    value: '0.04'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: k out (/day) — RSE (%)
+    link_method: llm
+    parameter_id: Q328
+    parameter_name: kout
+    rse_percent: null
+    source: cts70563-tbl-0003:row2:col2
+    unit_system: null
+    unit_verbatim: /day
+    value: '7.7'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: EC50 (μg/mL) — Estimate
+    link_method: exact
+    parameter_id: Q321
+    parameter_name: EC50
+    rse_percent: null
+    source: cts70563-tbl-0003:row4:col1
+    unit_system: driver_concentration
+    unit_verbatim: μg/mL
+    value: '0.95'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: EC50 (μg/mL) — RSE (%)
+    link_method: exact
+    parameter_id: Q321
+    parameter_name: EC50
+    rse_percent: null
+    source: cts70563-tbl-0003:row4:col2
+    unit_system: driver_concentration
+    unit_verbatim: μg/mL
+    value: '13.7'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: BSV on baseline (%) — Estimate
+    link_method: boundary
+    parameter_id: Q324
+    parameter_name: E0
+    rse_percent: null
+    source: cts70563-tbl-0003:row5:col1
+    unit_system: response
+    unit_verbatim: unit
+    value: '38.6'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: BSV on baseline (%) — RSE (%)
+    link_method: boundary
+    parameter_id: Q324
+    parameter_name: E0
+    rse_percent: null
+    source: cts70563-tbl-0003:row5:col2
+    unit_system: response
+    unit_verbatim: unit
+    value: '16.0'
+    value_expression: null
+  - category_id: G10
+    fixed: true
+    label_verbatim: BSV on k out (%) — Estimate
+    link_method: boundary
+    parameter_id: Q312
+    parameter_name: IIV
+    rse_percent: null
+    source: cts70563-tbl-0003:row6:col1
+    unit_system: null
+    unit_verbatim: unit
+    value: '116.6'
+    value_expression: null
+  - category_id: G10
+    fixed: true
+    label_verbatim: BSV on k out (%) — RSE (%)
+    link_method: boundary
+    parameter_id: Q312
+    parameter_name: IIV
+    rse_percent: null
+    source: cts70563-tbl-0003:row6:col2
+    unit_system: null
+    unit_verbatim: unit
+    value: '19.7'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: BSV on EC50 (%) — Estimate
+    link_method: boundary
+    parameter_id: Q321
+    parameter_name: EC50
+    rse_percent: null
+    source: cts70563-tbl-0003:row7:col1
+    unit_system: driver_concentration
+    unit_verbatim: unit
+    value: '97.1'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: BSV on EC50 (%) — RSE (%)
+    link_method: boundary
+    parameter_id: Q321
+    parameter_name: EC50
+    rse_percent: null
+    source: cts70563-tbl-0003:row7:col2
+    unit_system: driver_concentration
+    unit_verbatim: unit
+    value: '22.0'
+    value_expression: null
+  - category_id: G10
+    fixed: true
+    label_verbatim: Additive error (SD) — Estimate
+    link_method: exact
+    parameter_id: Q317
+    parameter_name: add_error
+    rse_percent: null
+    source: cts70563-tbl-0003:row8:col1
+    unit_system: null
+    unit_verbatim: SD
+    value: '3.2'
+    value_expression: null
+  - category_id: G10
+    fixed: true
+    label_verbatim: Additive error (SD) — RSE (%)
+    link_method: exact
+    parameter_id: Q317
+    parameter_name: add_error
+    rse_percent: null
+    source: cts70563-tbl-0003:row8:col2
+    unit_system: null
+    unit_verbatim: SD
+    value: '7.8'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: E max
+    link_method: review_gapfill
+    parameter_id: Q320
+    parameter_name: Emax
+    rse_percent: null
+    source: Pan_2026:review
+    unit_system: null
+    unit_verbatim: ''
+    value: '1'
+    value_expression: '[fix]'
+  pd_tier: population
+  provenance:
+    screen_family: indirect_response_i
+    stem: Pan_2026
+  response:
+    abbrev: PASI
+    biomarker_id: B0
+    biomarker_unit_template: ''
+    link_method: nil
+    loinc: ''
+    name: Psoriasis Area and Severity Index
+    type: continuous
+    unit_verbatim: score
+  response_abbrev: PASI
+  status: extracted
+  stem: Pan_2026
+  template_id: PD_IDR_I

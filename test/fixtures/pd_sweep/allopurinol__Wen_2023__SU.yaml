@@ -1,0 +1,179 @@
+drug: allopurinol
+key: Wen_2023::SU
+frozen_from: knowledgebase/drugs/drug_allopurinol/papers/_interpretpd.yaml
+frozen_on: '2026-09-30'
+record:
+  covariate_definitions: {}
+  driver:
+    driver_compound: oxypurinol
+    driver_unit_verbatim: mg/L
+    kind: pk_record
+    pk_stem: Wen_2023
+    resolved_via: parameters
+    sequential_fit: true
+  effect_direction: inhibition
+  effect_form: additive
+  interpretation_flags: []
+  model_family: emax
+  parameters:
+  - category_id: G3
+    fixed: true
+    label_verbatim: CL/fm (L/h) — Base model
+    link_method: llm
+    parameter_id: Q27
+    parameter_name: CL/F
+    rse_percent: null
+    source: T2:row2:col1
+    unit_system: null
+    unit_verbatim: L/h
+    value: '1'
+    value_expression: null
+  - category_id: G3
+    fixed: true
+    label_verbatim: CL/fm (L/h) — Final model
+    link_method: llm
+    parameter_id: Q27
+    parameter_name: CL/F
+    rse_percent: null
+    source: T2:row2:col2
+    unit_system: null
+    unit_verbatim: L/h
+    value: '1.05'
+    value_expression: null
+  - category_id: G8
+    fixed: true
+    label_verbatim: V/fm (L) — Base model
+    link_method: llm
+    parameter_id: Q76
+    parameter_name: V/F
+    rse_percent: null
+    source: T2:row3:col1
+    unit_system: null
+    unit_verbatim: L
+    value: '47.7'
+    value_expression: null
+  - category_id: G8
+    fixed: true
+    label_verbatim: V/fm (L) — Final model
+    link_method: llm
+    parameter_id: Q76
+    parameter_name: V/F
+    rse_percent: null
+    source: T2:row3:col2
+    unit_system: null
+    unit_verbatim: L
+    value: '59.3'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: BLurate (mg/dL) — Base model
+    link_method: baseline_identity
+    parameter_id: Q324
+    parameter_name: E0
+    rse_percent: null
+    source: T2:row5:col1
+    unit_system: response
+    unit_verbatim: mg/dL
+    value: '9.3'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: BLurate (mg/dL) — Final model
+    link_method: baseline_identity
+    parameter_id: Q324
+    parameter_name: E0
+    rse_percent: null
+    source: T2:row5:col2
+    unit_system: response
+    unit_verbatim: mg/dL
+    value: '9.0'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: Imax (mg/dL) — Base model
+    link_method: exact
+    parameter_id: Q323
+    parameter_name: Imax
+    rse_percent: null
+    source: T2:row6:col1
+    unit_system: null
+    unit_verbatim: mg/dL
+    value: '6.1'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: Imax (mg/dL) — Final model
+    link_method: exact
+    parameter_id: Q323
+    parameter_name: Imax
+    rse_percent: null
+    source: T2:row6:col2
+    unit_system: null
+    unit_verbatim: mg/dL
+    value: '7.6'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: IC50 (mg/L) — Base model
+    link_method: exact
+    parameter_id: Q322
+    parameter_name: IC50
+    rse_percent: null
+    source: T2:row7:col1
+    unit_system: driver_concentration
+    unit_verbatim: mg/L
+    value: '8.0'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: IC50 (mg/L) — Final model
+    link_method: exact
+    parameter_id: Q322
+    parameter_name: IC50
+    rse_percent: null
+    source: T2:row7:col2
+    unit_system: driver_concentration
+    unit_verbatim: mg/L
+    value: '17.6'
+    value_expression: null
+  - category_id: G6
+    fixed: true
+    label_verbatim: SLC22A12 rs505802 T allelea — Final model
+    link_method: llm
+    parameter_id: Q47
+    parameter_name: kel
+    rse_percent: null
+    source: T2:row10:col2
+    unit_system: null
+    unit_verbatim: /h
+    value: '0.32'
+    value_expression: null
+  - category_id: G11
+    fixed: true
+    label_verbatim: PDZK1 rs12129861 A allele on IC50a — Final model
+    link_method: llm
+    parameter_id: Q322
+    parameter_name: IC50
+    rse_percent: null
+    source: T2:row13:col2
+    unit_system: driver_concentration
+    unit_verbatim: /h
+    value: '-0.27'
+    value_expression: null
+  pd_tier: population
+  provenance:
+    screen_family: emax
+    stem: Wen_2023
+  response:
+    abbrev: SU
+    biomarker_id: B1
+    biomarker_unit_template: mass/volume
+    link_method: exact
+    loinc: 3084-1
+    name: serum urate
+    type: continuous
+    unit_verbatim: mg/dL
+  response_abbrev: SU
+  status: extracted
+  stem: Wen_2023
+  template_id: PD_Emax

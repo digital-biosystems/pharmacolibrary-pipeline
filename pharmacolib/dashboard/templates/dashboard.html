@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pharmacolibrary · Pipeline status</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+  <script src="{{ url_for('component_asset', name='dbs-shared.js') }}"></script>
+  <script src="{{ url_for('component_asset', name='dbs-summary.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='dashboard.js') }}"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">Pharmacolibrary</a>
+    <nav aria-label="Main navigation">
+      <a class="active" href="/">Groups &amp; jobs</a>
+      <a href="/scan">Paper scan</a>
+      <a href="/benchmarks">Benchmarks</a>
+      <a href="/ledger">Extraction ledger</a>
+    </nav>
+    <span class="read-only">Script runner · local</span>
+  </header>
+
+  <main class="page">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">LOCAL PIPELINE DASHBOARD</p>
+        <h1>Groups &amp; jobs</h1>
+        <p class="muted">Queue registered pipeline scripts on a preferred resource, or monitor jobs started manually.</p>
+      </div>
+      <button id="refresh" class="button" type="button">Refresh</button>
+    </section>
+
+    <section class="summary-card" aria-label="Group run summary">
+      <dbs-summary id="group-summary" scopeid="dashboard-groups"
+        template="{total} groups · {running} running · {finished} finished · {attention} interrupted/failing"></dbs-summary>
+      <span id="updated-at" class="muted small">Loading status…</span>
+    </section>
+
+    <section class="panel" aria-labelledby="resource-status-heading">
+      <div class="panel-heading">
+        <div><h2 id="resource-status-heading">Resource slots</h2>
+          <p class="muted">Counts dashboard jobs and live manual-script claims. Full or offline endpoints are skipped; waiting jobs are checked each minute.</p></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Resource</th><th scope="col">Provider / model</th>
+            <th scope="col">Running / claimed</th><th scope="col">Current jobs</th><th scope="col">Availability</th></tr></thead>
+          <tbody id="resources-body"><tr><td colspan="5" class="empty">Loading resources…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel scheduler" aria-labelledby="schedule-heading">
+      <div class="panel-heading">
+        <div>
+          <h2 id="schedule-heading">Schedule one job</h2>
+          <p class="muted">Starts the existing <code>run-group.sh</code>, <code>xcheck-group.sh</code> or <code>orchestrate.sh</code> wrapper with validated arguments. No shell command or API key is accepted here.</p>
+        </div>
+      </div>
+      <form id="job-form" class="job-form">
+        <label>Workflow
+          <select id="job-kind" name="kind">
+            <option value="group">Full dg-group pipeline · scholar → engineer → reviewer</option>
+            <option value="crosscheck">Cross-check an existing dg group</option>
+            <option value="drug">Single-drug workflow · scholar → engineer → reviewer</option>
+            <option value="paper">Upload a paper PDF · extract popPK, PD, PGx from it alone</option>
+          </select>
+        </label>
+        <label id="group-target-wrap">ATC group
+          <select id="group-target" name="target"><option value="">Loading groups…</option></select>
+        </label>
+        <label id="paper-file-wrap" hidden>Paper PDF (max 64 MB)
+          <input id="paper-file" name="file" type="file" accept="application/pdf,.pdf">
+        </label>
+        <label id="paper-id-wrap" hidden>DOI or PMID (optional, when the PDF does not print it)
+          <input id="paper-id" name="identifier" maxlength="210" placeholder="e.g. 10.1002/cpt.123 or 32343088" autocomplete="off">
+        </label>
+        <label id="drug-target-wrap" hidden>Drug name or slug
+          <input id="drug-target" name="drug" maxlength="100" placeholder="e.g. metformin" autocomplete="off">
+        </label>
+        <label>Preferred resource
+          <select id="resource-select" name="resource_id"><option value="">Loading resources…</option></select>
+        </label>
+        <fieldset id="domain-fields" hidden>
+          <legend>Cross-check domains</legend>
+          <label><input type="checkbox" name="domain" value="pk"> popPK</label>
+          <label><input type="checkbox" name="domain" value="pd" checked> PD</label>
+          <label><input type="checkbox" name="domain" value="pgx"> PGx</label>
+        </fieldset>
+        <label id="drug-xcheck-wrap" class="check-label" hidden>
+          <input id="drug-xcheck" type="checkbox"> Add the second-reader cross-check
+        </label>
+        <label class="check-label">
+          <input id="job-pool" type="checkbox" checked> Allow compatible worker/e-INFRA pool for Qwen / GPT-OSS jobs
+        </label>
+        <button id="start-job" class="button" type="submit">Add to queue</button>
+        <span id="job-form-message" class="muted small" role="status"></span>
+      </form>
+      <p class="panel-note">Resumes cached work without forcing re-extraction. Jobs wait for free slots and exclusive drug access. Pooling prefers the selected endpoint and can send data to e-INFRA; uncheck to pin jobs to one resource.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="scheduled-heading">
+      <div class="panel-heading">
+        <div><h2 id="scheduled-heading">Dashboard &amp; manual jobs</h2>
+          <p class="muted">Includes jobs started here and active wrapped scripts detected from process groups, locks, run records and logs. Dashboard history survives restarts.</p></div>
+        <button id="refresh-jobs" class="button secondary" type="button">Refresh jobs</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Started</th><th scope="col">Workflow</th><th scope="col">Target</th>
+            <th scope="col">Resource / model</th><th scope="col">Status</th><th scope="col">Log / action</th></tr></thead>
+          <tbody id="jobs-body"><tr><td colspan="6" class="empty">Loading dashboard jobs…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="groups-heading">
+      <div class="panel-heading">
+        <div>
+          <h2 id="groups-heading">ATC groups &amp; reruns</h2>
+        <p class="muted">Group status comes from <code>data/runs/&lt;group&gt;.json</code>; use the last column to choose a workflow and resource for that ATC group.</p>
+        </div>
+        <div class="filters">
+          <label class="sr-only" for="group-search">Filter groups</label>
+          <input id="group-search" type="search" placeholder="Filter groups or drugs…" autocomplete="off">
+          <label class="sr-only" for="status-filter">Filter by run status</label>
+          <select id="status-filter">
+            <option value="">All statuses</option>
+            <option value="running">Running</option>
+            <option value="finished">Finished</option>
+            <option value="interrupted">Interrupted</option>
+            <option value="failing">Failing</option>
+            <option value="never_run">Never run</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th scope="col">Group</th><th scope="col">ATC</th><th scope="col">Drugs</th>
+            <th scope="col">Pipeline</th><th scope="col">Progress / current drug</th>
+            <th scope="col">Model / resource</th><th scope="col">Cross-check · PK / PD / PGx</th><th scope="col">Logs</th>
+            <th scope="col">Workflow · resource · add</th>
+          </tr></thead>
+          <tbody id="groups-body"><tr><td colspan="9" class="empty">Loading groups…</td></tr></tbody>
+        </table>
+      </div>
+      <p id="group-count" class="table-foot muted"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="logs-heading">
+      <div class="panel-heading">
+        <div>
+          <h2 id="logs-heading">Recent job logs</h2>
+          <p class="muted">Read-only tails of the existing <code>scholar-*</code>, <code>xcheck-*</code> and <code>dg-queue*</code> logs.</p>
+        </div>
+        <button id="refresh-logs" class="button secondary" type="button">Refresh logs</button>
+      </div>
+      <div class="log-layout">
+        <div class="log-list-wrap">
+          <label for="log-select">Choose a log</label>
+          <select id="log-select" size="12" aria-label="Recent log files">
+            <option>Loading logs…</option>
+          </select>
+        </div>
+        <div class="log-view">
+          <div class="log-toolbar"><strong id="log-title">Select a log to inspect</strong><span id="log-updated" class="muted small"></span></div>
+          <pre id="log-tail" aria-live="polite">Logs are displayed as text only.</pre>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footnote">Jobs are launched through the existing scripts. Manual script runs remain supported; shared locks prevent conflicting work on the same drug/resource. Stop requests send SIGTERM first and preserve the script log.</footer>
+  </main>
+</body>
+</html>

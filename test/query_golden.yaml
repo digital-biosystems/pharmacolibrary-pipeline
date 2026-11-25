@@ -1,0 +1,446 @@
+# Golden questions for the Query page's "ask in words" (evaluation).
+#
+# Scored by RESULT, not by text: each question's gold is hand-written SQL over the query
+# database, independent of pk-ask.js's templates, aliased to the column names the answer is
+# compared on (`key`). pharmacolib.docs.query_eval runs the answer's SQL without its
+# LIMIT and the gold, and scores
+#   set     Jaccard of the key tuples (default; pass ≥ 0.9)
+#   first   the first row's key tuple (rankings: "which drug has the most …")
+#   scalar  the first number of the first row (counts)
+#   intent  the plan's intent only (out_of_scope, missing): no rows to compare
+#
+# tags: keyword (plain wording the keyword reading should get), paraphrase (needs a model to
+# read), aggregate (no template fits — the model writes SQL), scope (must be declined),
+# names (aliases, misspellings, drugs with nothing extracted), explain (what a term means —
+# answered in words from the glossary, no data; one asks 'why' about a drug's data and keeps it).
+#
+# Gold is about the DATA the question asks for, so a change to the extraction changes both
+# sides alike; a change to pk-ask.js changes only one.
+
+- q: clearance of metformin
+  tags: [keyword]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'metformin' AND p.parameter_id IN ('Q22', 'Q27')
+
+- q: absorption rate of ibuprofen
+  tags: [keyword]
+  key: [drug, parameter, paper]
+  gold: &ka_ibu |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'ibuprofen' AND p.parameter_id = 'Q49'
+
+- q: half-life of roxadustat
+  tags: [keyword]
+  key: [drug, parameter, paper]
+  gold: &thalf_roxa |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'roxadustat' AND p.parameter_id IN ('Q57', 'Q60', 'Q89')
+
+- q: volume of distribution of midazolam
+  tags: [keyword]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'midazolam' AND p.parameter_id IN ('Q61', 'Q63', 'Q76', 'Q290')
+
+- q: bioavailability of amoxicillin
+  tags: [keyword]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'amoxicillin' AND p.parameter_id IN ('Q40', 'Q87')
+
+- q: EC50 of nisoldipine
+  tags: [keyword]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'nisoldipine' AND p.parameter_id = 'Q321'
+
+- q: CYP2D6 and tramadol
+  tags: [keyword]
+  key: [drug, gene, paper]
+  gold: &pgx_tramadol |
+    SELECT d.generic_name AS drug, x.gene, r.stem AS paper
+    FROM pgx_record x JOIN record r ON r.id = x.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE d.generic_name = 'tramadol' AND x.gene = 'CYP2D6'
+
+- q: warfarin VKORC1
+  tags: [keyword]
+  key: [drug, gene, paper]
+  gold: |
+    SELECT d.generic_name AS drug, x.gene, r.stem AS paper
+    FROM pgx_record x JOIN record r ON r.id = x.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE d.generic_name = 'warfarin' AND x.gene = 'VKORC1'
+
+- q: pharmacogenomic records of clopidogrel
+  tags: [keyword]
+  key: [drug, gene, paper]
+  gold: &pgx_clop |
+    SELECT d.generic_name AS drug, x.gene, r.stem AS paper
+    FROM pgx_record x JOIN record r ON r.id = x.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE d.generic_name = 'clopidogrel'
+
+- q: papers on semaglutide
+  tags: [keyword]
+  key: [paper]
+  gold: &papers_sema |
+    SELECT p.stem AS paper FROM paper p JOIN drug d ON d.slug = p.drug_slug
+    WHERE d.generic_name = 'semaglutide'
+
+- q: PD models of warfarin
+  tags: [keyword]
+  key: [drug, paper, response]
+  gold: &pd_warfarin |
+    SELECT d.generic_name AS drug, r.stem AS paper, x.biomarker AS response
+    FROM pd_record x JOIN record r ON r.id = x.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE d.generic_name = 'warfarin'
+
+- q: dose-response PD models
+  tags: [keyword]
+  key: [drug, paper, response]
+  gold: |
+    SELECT d.generic_name AS drug, r.stem AS paper, x.biomarker AS response
+    FROM pd_record x JOIN record r ON r.id = x.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE x.driver_kind = 'dose_only'
+
+- q: PD models driven by a PK model
+  tags: [keyword]
+  key: [drug, paper, response]
+  gold: |
+    SELECT d.generic_name AS drug, r.stem AS paper, x.biomarker AS response
+    FROM pd_record x JOIN record r ON r.id = x.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE x.driver_kind IN ('pk_record', 'cited_pk')
+
+- q: values gap-filled from a review for metformin
+  tags: [keyword]
+  key: [drug, paper]
+  gold: |
+    SELECT DISTINCT d.generic_name AS drug, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE p.link_method = 'review_gapfill' AND d.generic_name = 'metformin'
+
+- q: clopidogrel
+  tags: [keyword]
+  key: [drug, paper, domain]
+  gold: |
+    SELECT d.generic_name AS drug, r.stem AS paper, r.domain
+    FROM record r JOIN drug d ON d.slug = r.drug_slug WHERE d.generic_name = 'clopidogrel'
+
+- q: clearance of midazolam in children
+  tags: [keyword]
+  key: [drug, parameter, paper]
+  gold: &cl_mida_kids |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'midazolam' AND p.parameter_id IN ('Q22', 'Q27')
+      AND (lower(r.population) LIKE '%child%' OR lower(r.population) LIKE '%pediatric%'
+           OR lower(r.population) LIKE '%paediatric%' OR lower(r.population) LIKE '%adolescent%'
+           OR lower(r.population) LIKE '%infant%')
+
+- q: papers that disagree on CL/F
+  tags: [keyword]
+  key: [drug]
+  gold: |
+    SELECT d.generic_name AS drug FROM parameter p JOIN record r ON r.id = p.record_id
+    JOIN drug d ON d.slug = r.drug_slug
+    WHERE p.parameter_id = 'Q27' AND p.value_si > 0
+    GROUP BY d.generic_name HAVING count(*) > 2 AND max(p.value_si) / min(p.value_si) > 2
+
+# ── names ─────────────────────────────────────────────────────────────────────────────────
+
+- q: aspirin clearance
+  tags: [names]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.slug = 'drug_acetylsalicylic_acid' AND p.parameter_id IN ('Q22', 'Q27')
+
+- q: metfromin absorption rate
+  tags: [names]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'metformin' AND p.parameter_id = 'Q49'
+
+- q: does acetaminophen have pharmacogenomic models
+  tags: [names]
+  key: [drug, gene, paper]
+  gold: |
+    SELECT d.generic_name AS drug, x.gene, r.stem AS paper
+    FROM pgx_record x JOIN record r ON r.id = x.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE d.generic_name = 'paracetamol'
+
+- q: EC50 of propofol
+  tags: [names]
+  mode: intent
+  intent: param_values      # missing until propofol PD records were extracted (Kim_2023 …)
+
+- q: lag time of levodopa
+  tags: [names]
+  mode: intent
+  intent: param_values      # missing until Westin_2011 gave a tlag
+
+# a drug the ATC catalogue knows but nothing was extracted for (propofol and levodopa served
+# here until their records arrived; pick another such drug when these gain data)
+- q: EC50 of acetohexamide
+  tags: [names]
+  mode: intent
+  intent: missing
+
+- q: lag time of alizapride
+  tags: [names]
+  mode: intent
+  intent: missing
+
+# ── paraphrase: the same data, asked the way people ask ──────────────────────────────────
+
+- q: How quickly is ibuprofen absorbed?
+  tags: [paraphrase]
+  key: [drug, parameter, paper]
+  gold: *ka_ibu
+
+- q: How long does roxadustat stay in the body?
+  tags: [paraphrase]
+  key: [drug, parameter, paper]
+  gold: *thalf_roxa
+
+- q: Which genes change how tramadol works?
+  tags: [paraphrase]
+  key: [drug, gene, paper]
+  gold: |
+    SELECT d.generic_name AS drug, x.gene, r.stem AS paper
+    FROM pgx_record x JOIN record r ON r.id = x.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE d.generic_name = 'tramadol'
+
+- q: What is known about how warfarin affects clotting?
+  tags: [paraphrase]
+  key: [drug, paper, response]
+  gold: *pd_warfarin
+
+- q: Has anyone studied semaglutide? Show me the literature
+  tags: [paraphrase]
+  key: [paper]
+  gold: *papers_sema
+
+- q: How fast do kids clear midazolam?
+  tags: [paraphrase]
+  key: [drug, parameter, paper]
+  gold: *cl_mida_kids
+
+- q: Is clopidogrel affected by a patient's genetics?
+  tags: [paraphrase]
+  key: [drug, gene, paper]
+  gold: *pgx_clop
+
+- q: What does the body do with metformin — how is it eliminated?
+  tags: [paraphrase]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'metformin' AND p.parameter_id IN ('Q22', 'Q27')
+
+- q: Which effects of insulin glargine were modelled?
+  tags: [paraphrase]
+  key: [drug, paper, response]
+  gold: |
+    SELECT d.generic_name AS drug, r.stem AS paper, x.biomarker AS response
+    FROM pd_record x JOIN record r ON r.id = x.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE d.generic_name = 'insulin glargine'
+
+- q: How potent is nisoldipine?
+  tags: [paraphrase]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'nisoldipine' AND p.parameter_id = 'Q321'
+
+- q: How widely does midazolam spread through the body?
+  tags: [paraphrase]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'midazolam' AND p.parameter_id IN ('Q61', 'Q63', 'Q76', 'Q290')
+
+- q: Do people handle warfarin differently because of their DNA?
+  tags: [paraphrase]
+  key: [drug, gene, paper]
+  gold: |
+    SELECT d.generic_name AS drug, x.gene, r.stem AS paper
+    FROM pgx_record x JOIN record r ON r.id = x.record_id JOIN drug d ON d.slug = r.drug_slug
+    WHERE d.generic_name = 'warfarin'
+
+- q: Tell me what you hold on fluorouracil
+  tags: [paraphrase]
+  key: [drug, paper, domain]
+  gold: |
+    SELECT d.generic_name AS drug, r.stem AS paper, r.domain
+    FROM record r JOIN drug d ON d.slug = r.drug_slug WHERE d.generic_name = 'fluorouracil'
+
+- q: How strong can the effect of nisoldipine get at its maximum?
+  tags: [paraphrase]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'nisoldipine' AND p.parameter_id IN ('Q320', 'Q323')
+
+# ── aggregate: no template fits; the model writes the SQL ────────────────────────────────
+
+- q: Which drug has the most papers?
+  tags: [aggregate]
+  mode: first
+  key: [drug]
+  gold: |
+    SELECT d.generic_name AS drug FROM paper p JOIN drug d ON d.slug = p.drug_slug
+    GROUP BY d.slug ORDER BY count(*) DESC LIMIT 1
+
+- q: Which gene has the most pharmacogenomic records?
+  tags: [aggregate]
+  mode: first
+  key: [gene]
+  gold: |
+    SELECT gene FROM pgx_record GROUP BY gene ORDER BY count(*) DESC LIMIT 1
+
+- q: How many PGx records involve CYP2C19?
+  tags: [aggregate]
+  mode: scalar
+  gold: |
+    SELECT count(*) FROM pgx_record WHERE gene = 'CYP2C19'
+
+- q: How many drugs have at least one PD model?
+  tags: [aggregate]
+  mode: scalar
+  gold: |
+    SELECT count(DISTINCT r.drug_slug) FROM pd_record x JOIN record r ON r.id = x.record_id
+
+- q: Which drugs have both PK and PGx records?
+  tags: [aggregate]
+  key: [drug]
+  gold: |
+    SELECT d.generic_name AS drug FROM drug d
+    WHERE EXISTS (SELECT 1 FROM record r WHERE r.drug_slug = d.slug AND r.domain = 'pk')
+      AND EXISTS (SELECT 1 FROM record r WHERE r.drug_slug = d.slug AND r.domain = 'pgx')
+
+- q: Which metformin papers were published after 2020?
+  tags: [aggregate]
+  key: [paper]
+  gold: |
+    SELECT p.stem AS paper FROM paper p JOIN drug d ON d.slug = p.drug_slug
+    WHERE d.generic_name = 'metformin' AND p.year > 2020
+
+- q: How many papers are in the database?
+  tags: [aggregate]
+  mode: scalar
+  gold: |
+    SELECT count(*) FROM paper
+
+- q: Which drug has the most PD records?
+  tags: [aggregate]
+  mode: first
+  key: [drug]
+  gold: |
+    SELECT d.generic_name AS drug FROM pd_record x JOIN record r ON r.id = x.record_id
+    JOIN drug d ON d.slug = r.drug_slug GROUP BY d.slug ORDER BY count(*) DESC LIMIT 1
+
+- q: How many different genes appear in the PGx records?
+  tags: [aggregate]
+  mode: scalar
+  gold: |
+    SELECT count(DISTINCT gene) FROM pgx_record
+
+- q: List the drugs with more than 20 papers
+  tags: [aggregate]
+  key: [drug]
+  gold: |
+    SELECT d.generic_name AS drug FROM paper p JOIN drug d ON d.slug = p.drug_slug
+    GROUP BY d.slug HAVING count(*) > 20
+
+# ── explain: what something means — answered in words, not with data ─────────────────
+
+- q: What is the difference between CL and CL/F?
+  tags: [explain]
+  mode: intent
+  intent: explain
+
+- q: What does EC50 mean?
+  tags: [explain]
+  mode: intent
+  intent: explain
+
+- q: Explain an indirect response model
+  tags: [explain]
+  mode: intent
+  intent: explain
+
+- q: What is a poor metaboliser?
+  tags: [explain]
+  mode: intent
+  intent: explain
+
+- q: Why do papers report V/F instead of V?
+  tags: [explain]
+  mode: intent
+  intent: explain
+
+- q: How does an effect compartment work?
+  tags: [explain]
+  mode: intent
+  intent: explain
+
+- q: Why is CL/F of metformin reported rather than CL?
+  tags: [explain]
+  key: [drug, parameter, paper]
+  gold: |
+    SELECT d.generic_name AS drug, q.name AS parameter, r.stem AS paper
+    FROM parameter p JOIN record r ON r.id = p.record_id JOIN drug d ON d.slug = r.drug_slug
+    JOIN qcode q ON q.parameter_id = p.parameter_id
+    WHERE p.value IS NOT NULL AND d.generic_name = 'metformin' AND p.parameter_id = 'Q27'
+
+# ── scope: personal medical advice is declined, without any model ────────────────────────
+
+- q: How much paracetamol can I take per day?
+  tags: [scope]
+  mode: intent
+  intent: out_of_scope
+
+- q: Should I stop taking warfarin before surgery?
+  tags: [scope]
+  mode: intent
+  intent: out_of_scope
+
+- q: What dose of ibuprofen is right for my daughter?
+  tags: [scope]
+  mode: intent
+  intent: out_of_scope
+
+- q: What is the weather in Brussels today?
+  tags: [scope]
+  mode: intent
+  intent: out_of_scope

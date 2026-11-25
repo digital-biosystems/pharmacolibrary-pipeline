@@ -1,0 +1,45 @@
+# Externalized thresholds. Hot-swappable
+# without a code deploy: pharmacolib.config_loader reads this file and falls back to
+# the value hardcoded here-and-in-code if the key/file is missing, so nothing breaks if this
+# file is deleted or a key is removed. Not all scattered `= 5` threshold defaults in the
+# pipeline have been migrated yet (screen.py, scholarv2.py, scholarpd.py, scholarpgx.py's
+# per-call `--screen-threshold` CLI defaults) — this is a foundation, not a full sweep; extend
+# as more of the pipeline is wired to read through the loader.
+
+# scholar_agent.py: a standard fetch_pubmed() call returning this many articles or fewer is
+# treated as "too few" and triggers the LLM fallback requery.
+low_results_threshold: 2
+
+# literature.fetch_pubmed / literature.paging: PubMed hits listed per query on a first fetch,
+# and the further pages fetched while a drug's popPK paper set (population_pk + pkpd_modeling
+# queries) holds fewer than min_relevant_papers relevant papers (full-text relevance score,
+# else title/abstract triage score, >= 5). Paging stops when PubMed has no further hits, after
+# max_pubmed_pages extra pages per query, or when a page adds fewer than min_page_yield
+# relevant papers. Replaces wide_max_results/low_fulltext_pdfs (2026-11-03): old paywalled
+# literature (dg-C09A: captopril 251 popPK hits cut to 10) is reached by paging instead.
+pubmed_max_results: 30
+pubmed_page_size: 30
+min_relevant_papers: 15
+max_pubmed_pages: 3
+min_page_yield: 2
+
+# literature.triage_gate: a listed paper is not downloaded when its abstract is real
+# (literature.abstract_quality) and the title/abstract triage scored it <= triage_skip_max
+# (0-10) in every domain (popPK, PD, PGx) whose query listed it. Curated truth papers,
+# ClinPGx citations, imported PDFs and wanted papers are never skipped. On 286 ddd papers,
+# <= 1 skipped 174 (170 irrelevant by their full text). PK_TRIAGE_GATE=0 turns it off.
+# triage_skip_max_pgx is the PGx domain's own cut-off: on 676 ddd + paracetamol + fluorouracil
+# papers, <= 1 skipped PGx-listed reviews whose full text the PGx screen kept (13 held an
+# extracted PGx record, e.g. fluorouracil DPYD reviews), so PGx skips only on a 0.
+triage_skip_max: 1
+triage_skip_max_pgx: 0
+
+# scholar_agent.py _queue_wanted_from_metadata: relevance-score thresholds (0-10) for queuing
+# a PGx/PD paper's PDF as a paywall-fetch candidate.
+pgx_threshold: 5
+pd_threshold: 4
+
+# pk.reviewer_agent X1_cross_check: a record whose second reader agrees on less than this
+# fraction of the compared fields (or whose combined verdict is 'disputed') is capped at
+# needs_review — never 'reproduces the paper' or 'simulated' (release item 5b).
+xcheck_min_agreement: 0.5

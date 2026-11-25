@@ -1,0 +1,97 @@
+# Extra names for toxins whose T3DB record does not carry the name the LITERATURE uses.
+#
+# T3DB gives IUPAC and registry synonyms — 2,3,7,8-Tetrachlorodibenzo[b,e][1,4]dioxin,
+# Tetradioxin, Dibenzo-dioxin, 2,3,7,8-tetrachlorinated — and no acronym. Toxicology papers
+# use the acronym almost exclusively, so the screen answered `dose_compound: TCDD`,
+# _screen_on_target found no match and dropped the paper as a different substance: Emond_2005,
+# Michalek_1999, Michalek_2002, Aylward_2005, Emond_2006 and Kossack_2023 are all genuine TCDD
+# toxicokinetics discarded that way. The PubMed and Europe PMC queries miss the same papers.
+#
+# Keyed by toxin SLUG (the knowledgebase/toxins/toxin_<slug> directory name).
+#
+# QUOTE every value. A name with a comma or a bracket — "2,4-D", "benzo[a]pyrene" — is not a
+# plain YAML scalar, and an unquoted one is a parse error that costs the whole file: the first
+# version of this table was silently invalid, load_table() returned {} and every curated name
+# below was inert. Block style, one name per line, so a bad entry is visible in a diff.
+#
+# AMBIGUITY IS THE LIMIT HERE, not completeness. _screen_on_target matches a name shorter than
+# 5 characters as a WHOLE TOKEN, so a short acronym shared with another substance pulls that
+# substance's papers in. Deliberately NOT listed:
+#   MDA   — 4,4'-methylenedianiline, but also 3,4-methylenedioxyamphetamine
+#   DDD   — a DDT metabolite, but also "defined daily dose", which this repo itself uses
+#   DCM   — dichloromethane, but also "dilated cardiomyopathy" in the clinical literature
+#   PCB / PBDE / PAH — class names, never one congener
+# Add a name here only when it names this substance and no other in the toxicology literature.
+#
+# Congener acronyms (TCDD, PeCDF, HxCDD …) are NOT listed: toxin_synonyms.py derives them from
+# the systematic name by the standard WHO/EPA shorthand, which covers every chlorinated and
+# brominated dibenzo-p-dioxin and dibenzofuran in the store — and gives the BARE acronym only
+# to the 2,3,7,8-substituted congener, since that is what an unqualified "TCDD" means.
+
+perfluorooctanoic_acid:
+  - "PFOA"
+perfluorooctanesulfonic_acid:
+  - "PFOS"
+perfluorononanoic_acid:
+  - "PFNA"
+
+trichloroethylene:
+  - "TCE"
+  - "trichloroethene"
+tetrachloroethylene:
+  - "PCE"
+  - "perchloroethylene"
+  - "tetrachloroethene"
+11_dichloroethene:
+  - "1,1-DCE"
+112_trichloroethane:
+  - "1,1,2-TCA"
+111_trichloroethane:
+  - "1,1,1-TCA"
+
+bisphenol_a:
+  - "BPA"
+dibutyl_phthalate:
+  - "DBP"
+diethyl_phthalate:
+  - "DEP"
+
+methylmercury:
+  - "MeHg"
+  - "methyl mercury"
+cesium_137:
+  - "radiocesium"
+  - "radiocaesium"
+  - "Cs-137"
+  - "137-Cs"
+strontium_90:
+  - "radiostrontium"
+  - "Sr-90"
+  - "90-Sr"
+iodine_131:
+  - "radioiodine"
+  - "I-131"
+  - "131-I"
+
+benzoapyrene:
+  - "BaP"
+n_nitrosodimethylamine:
+  - "NDMA"
+
+chlorpyrifos:
+  - "CPF"
+24_dinitrotoluene:
+  - "2,4-DNT"
+26_dinitrotoluene:
+  - "2,6-DNT"
+24_toluenediamine:
+  - "2,4-TDA"
+  - "2,4-diaminotoluene"
+44_methylenedianiline:
+  - "4,4'-MDA"
+  - "DAPM"
+  - "methylenedianiline"
+24_dichlorophenoxyacetic_acid:
+  - "2,4-D"
+245_trichlorophenoxyacetic_acid:
+  - "2,4,5-T"

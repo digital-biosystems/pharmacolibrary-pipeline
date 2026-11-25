@@ -1,0 +1,44 @@
+# Drug CLASS entries: an ATC code whose WHO name is a group, not one substance (N02BG10 "cannabinoids").
+# A class entry holds the papers of its `members` and of the class as a whole. A member that has its
+# own KB entry (`own_entries`) is NOT collected here: its papers belong to that entry (no double
+# counting), and the reviewer's T0 rejects such a paper in the class folder.
+#   wikipedia_title / wikidata_id  the class's own pages (never the item the ATC code happens to sit on)
+#   members        names searched in PubMed and accepted as "the drug" by the screens and T0
+#   own_entries    slug → names; a paper about one of these names belongs to that slug's folder
+cannabinoids:
+  atc: N02BG10
+  wikipedia_title: Cannabinoid
+  wikidata_id: Q422936
+  members:
+    - hexahydrocannabinol
+    - HHC
+    - JWH-018
+    - JWH-073
+    - JWH-250
+    - AM-2201
+    - AB-FUBINACA
+    - 5F-ADB
+    - MDMB-CHMICA
+    - CP 55,940
+    - WIN 55,212-2
+    - HU-210
+    - synthetic cannabinoid
+    - synthetic cannabinoids
+    - cannabinoid receptor agonist
+    - endocannabinoid
+    - anandamide
+    - 2-arachidonoylglycerol
+    - cannabis extract
+  own_entries:
+    cannabidiol: [cannabidiol, CBD]
+    dronabinol: [dronabinol, tetrahydrocannabinol, "delta-9-tetrahydrocannabinol", "Δ9-tetrahydrocannabinol", THC]
+    nabilone: [nabilone]
+    nabiximols: [nabiximols, Sativex]
+    cannabigerol: [cannabigerol, CBG]
+    cannabinol: [cannabinol, CBN]
+    cannabichromene: [cannabichromene, CBC]
+    cannabidivarin: [cannabidivarin, CBDV]
+    cannabivarin: [cannabivarin, CBV]
+    tetrahydrocannabivarin: [tetrahydrocannabivarin, THCV]
+    cannabidiolic_acid: [cannabidiolic acid, CBDA]
+    medical_cannabis: [medical cannabis, medicinal cannabis, cannabis flower]

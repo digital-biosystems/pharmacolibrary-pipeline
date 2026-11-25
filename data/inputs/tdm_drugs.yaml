@@ -1,0 +1,1316 @@
+generated_at: '2026-11-17T13:49:00+00:00'
+note: 'drugs whose blood levels are measured to set the dose; edit `curated` entries by hand (practice, basis),
+  `candidate` entries are evidence only — promote one by setting status: curated and adding practice and basis'
+drugs:
+  adalimumab:
+    status: curated
+    practice: selected
+    basis: anti-TNF antibody; trough levels and anti-drug antibodies guide dose changes
+    evidence:
+      papers:
+        n_papers: 19
+        n_title: 1
+        n_abstract: 4
+        examples:
+        - stem: Roblin_2024
+          year: 2024
+          pmid: '39382556'
+          title: 'Therapeutic drug monitoring in inflammatory bowel disease: recent developments'
+        - stem: Golhen_2025
+          year: 2025
+          pmid: '40410850'
+          title: Influence of Disease Type and Activity on Adalimumab Exposure in Children with Inflammatory Rheumatic
+            Diseases
+        - stem: Marquez-Megias_2023
+          year: 2023
+          pmid: '37893195'
+          title: Population Pharmacokinetic Model of Adalimumab Based on Prior Information Using Real World Data
+  albumin:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 276
+        n_title: 4
+        n_abstract: 24
+        examples:
+        - stem: Peña-Lorenzo_2025
+          year: 2025
+          pmid: '40490059'
+          title: 'Population pharmacokinetics of isavuconazole in hematologic patients: implications for model-informed
+            precision dosing'
+        - stem: Cheng_2023
+          year: 2023
+          pmid: '36482138'
+          title: Population Pharmacokinetic Analysis for Model-Based Therapeutic Drug Monitoring of Tacrolimus in
+            Chinese Han Heart Transplant Patients
+        - stem: Hu_2023
+          year: 2023
+          pmid: '37458772'
+          title: Therapeutic drug monitoring of voriconazole and CYP2C19 phenotype for dose optimization in paediatric
+            patients
+  amikacin:
+    status: curated
+    practice: routine
+    basis: aminoglycoside antibiotic with a narrow margin between effect and kidney and ear toxicity
+    evidence:
+      papers:
+        n_papers: 61
+        n_title: 1
+        n_abstract: 9
+        examples:
+        - stem: Voulgaridou_2023
+          year: 2023
+          pmid: '37765152'
+          title: 'Therapeutic Drug Monitoring (TDM) Implementation in Public Hospitals in Greece in 2003 and 2021:
+            A Comparative Analysis of TDM Evolution ove'
+        - stem: Watanabe_2026
+          year: 2026
+          pmid: '41655644'
+          title: Amikacin exposure and its association with ototoxicity and efficacy in nontuberculous mycobacterial
+            pulmonary disease treatment
+        - stem: Albanell-Fernández_2025
+          year: 2025
+          pmid: '39821208'
+          title: A Review of Vancomycin, Gentamicin, and Amikacin Population Pharmacokinetic Models in Neonates
+            and Infants
+  azathioprine:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 245
+        n_title: 8
+        n_abstract: 24
+        examples:
+        - stem: Chadli_2025
+          year: 2025
+          pmid: '40240270'
+          title: Usefulness of thiopurines therapeutic drug monitoring in patients with inflammatory bowel disease
+        - stem: Djabarouti_2022
+          year: 2022
+          pmid: '35643786'
+          title: '[Benefit of therapeutic drug monitoring of immunosuppressants and immunomodulators in the management
+            of autoimmune diseases]'
+        - stem: Udomkarnjananun_2021
+          year: 2021
+          pmid: '34874840'
+          title: Therapeutic drug monitoring of immunosuppressive drugs in hepatology and gastroenterology
+  busulfan:
+    status: curated
+    practice: routine
+    basis: alkylating agent before stem-cell transplant; dose targeted to a cumulative exposure
+    evidence:
+      papers:
+        n_papers: 54
+        n_title: 2
+        n_abstract: 10
+        examples:
+        - stem: Ben_2024
+          year: 2024
+          pmid: '38081414'
+          title: Pharmacokinetic Modeling and Simulation with Pharmacogenetic Insights Support the Relevance of
+            Therapeutic Drug Monitoring for Myeloablative
+        - stem: Puangpetch_2024
+          year: 2024
+          pmid: '38758634'
+          title: Model-Informed Precision Dosing of Intravenous Busulfan in Thai Pediatrics Undergoing Hematopoietic
+            Stem Cell Transplantation
+        - stem: He_2025
+          year: 2025
+          pmid: '40781807'
+          title: 'Population Pharmacokinetics of Busulfan in Pediatric Patients: Optimization of a Four-Times-Daily
+            Dosing Regimen Based on EBMT Recommendatio'
+  caffeine:
+    status: curated
+    practice: selected
+    basis: respiratory stimulant in preterm infants; levels guide the dose
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 0
+        examples: []
+  carbamazepine:
+    status: curated
+    practice: routine
+    basis: antiepileptic with auto-induction of its own metabolism
+    evidence:
+      papers:
+        n_papers: 75
+        n_title: 0
+        n_abstract: 6
+        examples:
+        - stem: Mishra_2026
+          year: 2026
+          pmid: '41797705'
+          title: 'Precision dosing of clozapine: A physiologically based pharmacokinetic/pharmacodynamic model integrating
+            genetic polymorphisms and clinical '
+        - stem: Teixeira-da-Silva_2022
+          year: 2022
+          pmid: '35456645'
+          title: Population Pharmacokinetics of Valproic Acid in Pediatric and Adult Caucasian Patients
+        - stem: Xu_2018
+          year: 2018
+          pmid: '29981400'
+          title: 'Population pharmacokinetics of valproic acid in epileptic children: Effects of clinical and genetic
+            factors'
+  carboplatin:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 186
+        n_title: 6
+        n_abstract: 10
+        examples:
+        - stem: De_2026
+          year: 2026
+          pmid: '41431252'
+          title: Model-informed precision dosing of carboplatin in cancer patients by leveraging myelosuppression
+            data from electronic health records
+        - stem: Maillard_2020
+          year: 2020
+          pmid: '33016786'
+          title: 'Diversity of dose-individualization and therapeutic drug monitoring practices of platinum compounds:
+            a review'
+        - stem: Moeung_2017
+          year: 2017
+          pmid: '28928162'
+          title: 'Therapeutic Drug Monitoring of Carboplatin in High-Dose Protocol (TI-CE) for Advanced Germ Cell
+            Tumors: Pharmacokinetic Results of a Phase I'
+  cetuximab:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 145
+        n_title: 4
+        n_abstract: 7
+        examples:
+        - stem: Bardin_2014
+          year: 2014
+          pmid: '24878063'
+          title: Therapeutic drug monitoring in cancer--are we missing a trick?
+        - stem: Widmer_2014
+          year: 2014
+          pmid: '24928190'
+          title: Review of therapeutic drug monitoring of anticancer drugs part two--targeted therapies
+        - stem: Gervasini_2010
+          year: 2010
+          pmid: '20582584'
+          title: Pharmacogenetic testing and therapeutic drug monitoring are complementary tools for optimal individualization
+            of drug therapy
+  chloramphenicol:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 65
+        n_title: 0
+        n_abstract: 1
+        examples:
+        - stem: Ambrose_1984
+          year: 1984
+          pmid: '6375931'
+          title: Clinical pharmacokinetics of chloramphenicol and chloramphenicol succinate
+      wikipedia:
+        url: https://en.wikipedia.org/wiki/Chloramphenicol?oldid=1386058603
+        sentence: Monitoring both blood levels of the medication and blood cell levels every two days is recommended
+          during treatment.
+        license: CC BY-SA 4.0
+  ciclosporin:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 19
+        n_title: 0
+        n_abstract: 2
+        examples:
+        - stem: Kauv_2025
+          year: 2025
+          pmid: '41005683'
+          title: Population pharmacokinetics of mycophenolic acid and Bayesian estimator in lung transplant adults
+            recipients in the early post-transplant pe
+        - stem: Wan_2025
+          year: 2025
+          pmid: '40168525'
+          title: 'Exposure-response of ciclosporin and methotrexate in children and young people with severe atopic
+            dermatitis: a secondary analysis of the TR'
+      wikipedia:
+        url: https://en.wikipedia.org/wiki/Ciclosporin?oldid=1384908705
+        sentence: Blood levels of the medication should be checked to decrease the risk of side effects.
+        license: CC BY-SA 4.0
+  clozapine:
+    status: curated
+    practice: routine
+    basis: antipsychotic whose levels relate to response and adverse effects
+    evidence:
+      papers:
+        n_papers: 40
+        n_title: 1
+        n_abstract: 13
+        examples:
+        - stem: Gex-Fabry_2001
+          year: 2001
+          pmid: '11735651'
+          title: Therapeutic drug monitoring databases for postmarketing surveillance of drug-drug interactions
+        - stem: Albitar_2026
+          year: 2026
+          pmid: '41536008'
+          title: Clozapine and norclozapine pharmacokinetic interaction with pantoprazole
+        - stem: Mishra_2026
+          year: 2026
+          pmid: '41797705'
+          title: 'Precision dosing of clozapine: A physiologically based pharmacokinetic/pharmacodynamic model integrating
+            genetic polymorphisms and clinical '
+  colistin:
+    status: curated
+    practice: selected
+    basis: polymyxin antibiotic with a narrow margin between effect and kidney toxicity
+    evidence:
+      papers:
+        n_papers: 9
+        n_title: 0
+        n_abstract: 1
+        examples:
+        - stem: Zamri_2025
+          year: 2025
+          pmid: '40246790'
+          title: A Systematic Review of Pharmacokinetic Studies of Colistin and Polymyxin B in Adult Populations
+  cycloserine:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 65
+        n_title: 3
+        n_abstract: 5
+        examples:
+        - stem: Behrens_2026
+          year: 2026
+          pmid: '41687300'
+          title: Towards model-informed precision dosing of clofazimine, moxifloxacin, and terizidone/cycloserine
+            in the treatment of drug-resistant tubercul
+        - stem: Ivanova_2026
+          year: 2026
+          pmid: '42615818'
+          title: '[Therapeutic drug monitoring in the treatment of patients with drug-resistant tuberculosis]'
+        - stem: Peloquin_2002
+          year: 2002
+          pmid: '12381217'
+          title: Therapeutic drug monitoring in the treatment of tuberculosis
+  cyclosporine:
+    status: curated
+    practice: routine
+    basis: calcineurin inhibitor with a narrow therapeutic range
+    evidence:
+      papers:
+        n_papers: 0
+        n_title: 0
+        n_abstract: 0
+        examples: []
+      wikipedia:
+        url: https://en.wikipedia.org/wiki/Ciclosporin?oldid=1384908705
+        sentence: Blood levels of the medication should be checked to decrease the risk of side effects.
+        license: CC BY-SA 4.0
+  digoxin:
+    status: curated
+    practice: routine
+    basis: cardiac glycoside with a narrow therapeutic index
+    evidence:
+      papers:
+        n_papers: 135
+        n_title: 1
+        n_abstract: 12
+        examples:
+        - stem: Voulgaridou_2023
+          year: 2023
+          pmid: '37765152'
+          title: 'Therapeutic Drug Monitoring (TDM) Implementation in Public Hospitals in Greece in 2003 and 2021:
+            A Comparative Analysis of TDM Evolution ove'
+        - stem: Kangne_2026
+          year: 2026
+          pmid: '41507668'
+          title: 'Virtual Twin-PBPK Modelling: A Step Toward Precision Dosing in Patients with Obesity'
+        - stem: Sang_2025
+          year: 2025
+          pmid: '40547223'
+          title: 'The Effect of Drug-Drug Interactions on the Pharmacokinetics of Isavuconazole: A Comprehensive
+            Review'
+  efavirenz:
+    status: curated
+    practice: selected
+    basis: antiretroviral with genotype-dependent exposure
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 3
+        examples:
+        - stem: Guidi_2022_2
+          year: 2022
+          pmid: '33103774'
+          title: Parametric Approaches in Population Pharmacokinetics
+        - stem: Cottrell_2013_2
+          year: 2013
+          pmid: '23824675'
+          title: Clinical pharmacokinetic, pharmacodynamic and drug-interaction profile of the integrase inhibitor
+            dolutegravir
+        - stem: Cvetkovic_2003
+          year: 2003
+          pmid: '12662125'
+          title: 'Lopinavir/ritonavir: a review of its use in the management of HIV infection'
+  ethosuximide:
+    status: curated
+    practice: selected
+    basis: antiepileptic with a target range
+    evidence:
+      papers:
+        n_papers: 67
+        n_title: 2
+        n_abstract: 3
+        examples:
+        - stem: Mizuno_2023
+          year: 2023
+          pmid: '37316457'
+          title: Model-Informed Precision Dosing Guidance of Ethosuximide Developed from a Randomized Controlled
+            Clinical Trial of Childhood Absence Epilepsy
+        - stem: Neels_2004
+          year: 2004
+          pmid: '15576287'
+          title: Therapeutic drug monitoring of old and newer anti-epileptic drugs
+        - stem: Ueshima_2008
+          year: 2008
+          pmid: '18211614'
+          title: Characterization of non-linear relationship between total and unbound serum concentrations of valproic
+            acid in epileptic children
+  etoposide:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 159
+        n_title: 3
+        n_abstract: 7
+        examples:
+        - stem: Ciccolini_2002
+          year: 2002
+          pmid: '12451286'
+          title: 'Population pharmacokinetics of etoposide: application to therapeutic drug monitoring'
+        - stem: Rousseau_2002
+          year: 2002
+          pmid: '12570013'
+          title: Application of pharmacokinetic modelling to the routine therapeutic drug monitoring of anticancer
+            drugs
+        - stem: Kobayashi_1993
+          year: 1993
+          pmid: '8137353'
+          title: Pharmacodynamic-pharmacokinetic relationships and therapeutic drug monitoring
+  everolimus:
+    status: curated
+    practice: routine
+    basis: mTOR inhibitor immunosuppressant with variable exposure
+    evidence:
+      papers:
+        n_papers: 19
+        n_title: 0
+        n_abstract: 6
+        examples:
+        - stem: Sakaue_2024
+          year: 2024
+          pmid: '38547661'
+          title: Population pharmacokinetics of everolimus in renal transplant recipients receiving long-term multiple
+            immunosuppressive therapy
+        - stem: Hirabatake_2022
+          year: 2022
+          pmid: '36188563'
+          title: Everolimus pharmacokinetics and exposure-response relationship in Japanese patients with advanced
+            breast cancer
+        - stem: Itohara_2022
+          year: 2022
+          pmid: '36004935'
+          title: 'Population pharmacokinetics of everolimus in adult liver transplant patients: Comparison to tacrolimus
+            disposition and extrapolation to pedi'
+  flecainide:
+    status: curated
+    practice: selected
+    basis: antiarrhythmic with a narrow therapeutic index
+    evidence:
+      papers:
+        n_papers: 28
+        n_title: 1
+        n_abstract: 4
+        examples:
+        - stem: Doki_2018
+          year: 2018
+          pmid: '30175758'
+          title: '[Use of Pharmacogenetic Information for Therapeutic Drug Monitoring of an Antiarrhythmic Drug]'
+        - stem: Doki_2012
+          year: 2012
+          pmid: '22941032'
+          title: 'CYP2D6 genotype affects age-related decline in flecainide clearance: a population pharmacokinetic
+            analysis'
+        - stem: Doki_2006
+          year: 2006
+          pmid: '16944116'
+          title: Effect of CYP2D6 genotype on flecainide pharmacokinetics in Japanese patients with supraventricular
+            tachyarrhythmia
+  flucytosine:
+    status: curated
+    practice: routine
+    basis: antifungal with dose-related bone marrow toxicity
+    evidence:
+      papers:
+        n_papers: 9
+        n_title: 0
+        n_abstract: 2
+        examples:
+        - stem: Liu_2025
+          year: 2025
+          pmid: '41142239'
+          title: Optimizing antifungal dosing for invasive
+        - stem: Kim_2020
+          year: 2020
+          pmid: '32595511'
+          title: 'Saliva for Precision Dosing of Antifungal Drugs: Saliva Population PK Model for Voriconazole Based
+            on a Systematic Review'
+  fluorouracil:
+    status: curated
+    practice: selected
+    basis: antimetabolite; exposure-guided dosing is used in some centres
+    evidence:
+      papers:
+        n_papers: 259
+        n_title: 5
+        n_abstract: 15
+        examples:
+        - stem: Centanni_2024
+          year: 2024
+          pmid: '38842789'
+          title: 'Pharmacogenetic Testing or Therapeutic Drug Monitoring: A Quantitative Framework'
+        - stem: Schmulenson_2021
+          year: 2021
+          pmid: '35029518'
+          title: Current status and future outlooks on therapeutic drug monitoring of fluorouracil
+        - stem: Mindt_2019
+          year: 2019
+          pmid: '30699067'
+          title: 'Therapeutic drug monitoring (TDM) of 5-fluorouracil (5-FU): new preanalytic aspects'
+  gentamicin:
+    status: curated
+    practice: routine
+    basis: aminoglycoside antibiotic with a narrow margin between effect and kidney and ear toxicity
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 5
+        examples:
+        - stem: Albanell-Fernández_2025
+          year: 2025
+          pmid: '39821208'
+          title: A Review of Vancomycin, Gentamicin, and Amikacin Population Pharmacokinetic Models in Neonates
+            and Infants
+        - stem: He_2022
+          year: 2022
+          pmid: '35533792'
+          title: 'Pharmacokinetic/pharmacodynamic-guided gentamicin dosing in critically ill patients: a revisit
+            of the Hartford nomogram'
+        - stem: Hodiamont_2022_2
+          year: 2022
+          pmid: '35754071'
+          title: 'Clinical Pharmacokinetics of Gentamicin in Various Patient Populations and Consequences for Optimal
+            Dosing for Gram-Negative Infections: An '
+  golimumab:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 56
+        n_title: 3
+        n_abstract: 8
+        examples:
+        - stem: Roblin_2024
+          year: 2024
+          pmid: '39382556'
+          title: 'Therapeutic drug monitoring in inflammatory bowel disease: recent developments'
+        - stem: Papamichael_2019
+          year: 2019
+          pmid: '31180729'
+          title: Therapeutic drug monitoring with biologic agents in immune mediated inflammatory diseases
+        - stem: Vande_2017
+          year: 2017
+          pmid: '28374338'
+          title: Therapeutic Drug Monitoring of Golimumab in the Treatment of Ulcerative Colitis
+  imatinib:
+    status: curated
+    practice: selected
+    basis: kinase inhibitor; trough levels relate to response and are used in selected patients
+    evidence:
+      papers:
+        n_papers: 18
+        n_title: 1
+        n_abstract: 9
+        examples:
+        - stem: Yang_2025
+          year: 2025
+          pmid: '40920292'
+          title: Published Population Pharmacokinetic Models of Imatinib Perform Poorly on TDM Data from Pediatric
+            Patients
+        - stem: Dilli_2024
+          year: 2024
+          pmid: '38441626'
+          title: Predictive performance of population pharmacokinetic models of imatinib in chronic myeloid leukemia
+            patients
+        - stem: Baalbaki_2023
+          year: 2023
+          pmid: '36870577'
+          title: Pharmacokinetics and pharmacodynamics of imatinib for optimal drug repurposing from cancer to COVID-19
+  infliximab:
+    status: curated
+    practice: selected
+    basis: anti-TNF antibody; trough levels and anti-drug antibodies guide dose changes
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 2
+        n_abstract: 12
+        examples:
+        - stem: Roblin_2024
+          year: 2024
+          pmid: '39382556'
+          title: 'Therapeutic drug monitoring in inflammatory bowel disease: recent developments'
+        - stem: Little_2022
+          year: 2022
+          pmid: '36294494'
+          title: Therapeutic Drug Monitoring of Subcutaneous Infliximab in Inflammatory Bowel Disease-Understanding
+            Pharmacokinetics and Exposure Response Re
+        - stem: Pool_2026
+          year: 2026
+          pmid: '40996357'
+          title: Clinical and Biochemical Factors Associated With Infliximab Pharmacokinetics in Adult Patients
+            With Inflammatory Bowel Disease
+  inosine:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 161
+        n_title: 3
+        n_abstract: 11
+        examples:
+        - stem: Ehren_2021
+          year: 2021
+          pmid: '33107768'
+          title: 'Therapeutic drug monitoring of mycophenolate mofetil in pediatric patients: novel techniques and
+            current opinion'
+        - stem: Vikingsson_2014
+          year: 2014
+          pmid: '25239576'
+          title: Novel assay to improve therapeutic drug monitoring of thiopurines in inflammatory bowel disease
+        - stem: Shaw_2001
+          year: 2001
+          pmid: '11239510'
+          title: Pharmacokinetic, pharmacodynamic, and outcome investigations as the basis for mycophenolic acid
+            therapeutic drug monitoring in renal and hea
+  isotretinoin:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 5
+        n_title: 0
+        n_abstract: 0
+        examples: []
+      wikipedia:
+        url: https://en.wikipedia.org/wiki/Isotretinoin?oldid=1379532254
+        sentence: Isotretinoin may cause liver failure, therefore the patient's blood levels should be regularly
+          tested.
+        license: CC BY-SA 4.0
+  itraconazole:
+    status: curated
+    practice: routine
+    basis: triazole antifungal with variable absorption
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 1
+        n_abstract: 3
+        examples:
+        - stem: Dolton_2012
+          year: 2012
+          pmid: '22391534'
+          title: 'Posaconazole exposure-response relationship: evaluating the utility of therapeutic drug monitoring'
+        - stem: Zhou_2025
+          year: 2025
+          pmid: '40983806'
+          title: Population pharmacokinetic characteristics of tacrolimus in Chinese lung transplant recipients
+            and optimisation of dosing regimen during the
+        - stem: Hagihara_2011
+          year: 2011
+          pmid: '20799049'
+          title: Pharmacokinetic-pharmacodynamic study of itraconazole in patients with fungal infections in intensive
+            care units
+  lacosamide:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 36
+        n_title: 2
+        n_abstract: 9
+        examples:
+        - stem: Liu_2026
+          year: 2026
+          pmid: '41493949'
+          title: 'Bayesian-Based Pharmacokinetic Framework Integrated with Therapeutic Drug Monitoring for Assessing
+            Adherence to Antiseizure Medications: A C'
+        - stem: Bentué-Ferrer_2012
+          year: 2012
+          pmid: '22850102'
+          title: '[Therapeutic drug monitoring of lacosamide]'
+        - stem: Ueda_2026
+          year: 2026
+          pmid: '41580879'
+          title: 'Placental transfer of third-generation antiepileptic drugs: in vivo lacosamide case study and
+            in vitro investigation of transporter inhibiti'
+  lamotrigine:
+    status: curated
+    practice: selected
+    basis: antiepileptic; levels are used in pregnancy and with interacting drugs
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 3
+        examples:
+        - stem: Yang_2024
+          year: 2024
+          pmid: '38666475'
+          title: Population Pharmacokinetics of Lamotrigine and Its N2-Glucuronide Metabolite in Chinese Patients
+            With Epilepsy
+        - stem: Tompson_2014
+          year: 2014
+          pmid: '24219007'
+          title: The interaction potential of retigabine (ezogabine) with other antiepileptic drugs
+        - stem: Falcão_2012
+          year: 2012
+          pmid: '22171585'
+          title: Pharmacokinetics, drug interactions and exposure-response relationship of eslicarbazepine acetate
+            in adult patients with partial-onset seizu
+  linezolid:
+    status: curated
+    practice: selected
+    basis: oxazolidinone antibiotic; levels are used in prolonged treatment and renal impairment
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 1
+        n_abstract: 7
+        examples:
+        - stem: Rao_2020
+          year: 2020
+          pmid: '31652190'
+          title: 'Therapeutic Drug Monitoring Can Improve Linezolid Dosing Regimens in Current Clinical Practice:
+            A Review of Linezolid Pharmacokinetics and P'
+        - stem: Shi_2025
+          year: 2025
+          pmid: '40358659'
+          title: Population pharmacokinetics and thrombocytopenia risk assessment of linezolid in liver transplant
+            recipients
+        - stem: Xu_2024
+          year: 2024
+          pmid: '39545249'
+          title: Population Pharmacokinetic/Pharmacodynamic Study of Linezolid in Hospital-Acquired Pneumonia Patients
+            with Renal Insufficiency
+  lithium:
+    status: curated
+    practice: routine
+    basis: mood stabiliser with a narrow therapeutic index
+    evidence:
+      papers:
+        n_papers: 192
+        n_title: 1
+        n_abstract: 6
+        examples:
+        - stem: Eilers_1995
+          year: 1995
+          pmid: '8787949'
+          title: Therapeutic drug monitoring for the treatment of psychiatric disorders. Clinical use and cost effectiveness
+        - stem: Aurélie_2023
+          year: 2023
+          pmid: '38004492'
+          title: External Evaluation of Population Pharmacokinetics Models of Lithium in the Bipolar Population
+        - stem: Yoshida_2018
+          year: 2018
+          pmid: '28768341'
+          title: Prediction Model of Serum Lithium Concentrations
+  meropenem:
+    status: curated
+    practice: selected
+    basis: beta-lactam antibiotic; levels are used in critically ill patients
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 1
+        n_abstract: 6
+        examples:
+        - stem: Zyryanov_2023
+          year: 2023
+          pmid: '37007022'
+          title: Population PK/PD modelling of meropenem in preterm newborns based on therapeutic drug monitoring
+            data
+        - stem: Alsultan_2024
+          year: 2024
+          pmid: '38218717'
+          title: Evaluation of pharmacokinetic pharmacodynamic target attainment of meropenem in pediatric patients
+        - stem: Lombardi_2024
+          year: 2024
+          pmid: '38362283'
+          title: 'New Antibiotics Against Multidrug-Resistant Gram-Negative Bacteria in Liver Transplantation: Clinical
+            Perspectives, Toxicity, and PK/PD Prop'
+  methotrexate:
+    status: curated
+    practice: routine
+    basis: antimetabolite; levels after high-dose treatment decide rescue and hydration
+    evidence:
+      papers:
+        n_papers: 256
+        n_title: 1
+        n_abstract: 18
+        examples:
+        - stem: Kobayashi_1993
+          year: 1993
+          pmid: '8137353'
+          title: Pharmacodynamic-pharmacokinetic relationships and therapeutic drug monitoring
+        - stem: Blackman_2026
+          year: 2026
+          pmid: '42174327'
+          title: Development and validation of high-dose methotrexate population pharmacokinetic models to inform
+            clinical decisions on dosing
+        - stem: Mouawad_2026
+          year: 2026
+          pmid: '41355387'
+          title: 'Methotrexate nephrotoxicity: a pragmatic approach'
+  mitotane:
+    status: curated
+    practice: routine
+    basis: adrenolytic drug with a target blood-level range
+    evidence:
+      papers:
+        n_papers: 9
+        n_title: 1
+        n_abstract: 2
+        examples:
+        - stem: Paci_2014
+          year: 2014
+          pmid: '24889915'
+          title: Review of therapeutic drug monitoring of anticancer drugs part 1--cytotoxics
+        - stem: Arshad_2018
+          year: 2018
+          pmid: '30087117'
+          title: Enzyme autoinduction by mitotane supported by population pharmacokinetic modelling in a large cohort
+            of adrenocortical carcinoma patients
+  mycophenolate_mofetil:
+    status: curated
+    practice: selected
+    basis: prodrug of mycophenolic acid; exposure varies widely between patients
+    evidence:
+      papers:
+        n_papers: 0
+        n_title: 0
+        n_abstract: 0
+        examples: []
+  mycophenolic_acid:
+    status: curated
+    practice: selected
+    basis: immunosuppressant; exposure (AUC) varies widely between patients
+    evidence:
+      papers:
+        n_papers: 19
+        n_title: 1
+        n_abstract: 4
+        examples:
+        - stem: Shaw_2001
+          year: 2001
+          pmid: '11239510'
+          title: Pharmacokinetic, pharmacodynamic, and outcome investigations as the basis for mycophenolic acid
+            therapeutic drug monitoring in renal and hea
+        - stem: Deng_2025
+          year: 2025
+          pmid: '40802254'
+          title: Population Pharmacokinetics and Limited Sampling Strategy of Mycophenolate Mofetil for Patients
+            in Early Period After Kidney Transplantation
+        - stem: Kauv_2025
+          year: 2025
+          pmid: '41005683'
+          title: Population pharmacokinetics of mycophenolic acid and Bayesian estimator in lung transplant adults
+            recipients in the early post-transplant pe
+  nortriptyline:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 117
+        n_title: 4
+        n_abstract: 8
+        examples:
+        - stem: Ganesh_2021
+          year: 2021
+          pmid: '33560096'
+          title: Therapeutic Drug Monitoring of Psychotropics as a Diagnostic Tool for CYP2D6 Poor Metabolizer Phenotype
+        - stem: Gex-Fabry_2001
+          year: 2001
+          pmid: '11735651'
+          title: Therapeutic drug monitoring databases for postmarketing surveillance of drug-drug interactions
+        - stem: Jerling_1994_2
+          year: 1994
+          pmid: '8005189'
+          title: Nonlinear kinetics of nortriptyline in relation to nortriptyline clearance as observed during therapeutic
+            drug monitoring
+  phenobarbital:
+    status: curated
+    practice: routine
+    basis: antiepileptic with a long half-life and a target range
+    evidence:
+      papers:
+        n_papers: 79
+        n_title: 1
+        n_abstract: 9
+        examples:
+        - stem: Burns_2016
+          year: 2016
+          pmid: '26751267'
+          title: Therapeutic Drug Monitoring of Clobazam and Its Metabolite-Impact of Age and Comedication on Pharmacokinetic
+            Variability
+        - stem: Stoschus_2025
+          year: 2025
+          pmid: '40569218'
+          title: Optimizing phenobarbital dosing in critically ill patients with refractory and superrefractory
+            status epilepticus using a population pharmac
+        - stem: Teixeira-da-Silva_2022
+          year: 2022
+          pmid: '35456645'
+          title: Population Pharmacokinetics of Valproic Acid in Pediatric and Adult Caucasian Patients
+  phenytoin:
+    status: curated
+    practice: routine
+    basis: antiepileptic with saturable (non-linear) elimination
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 6
+        examples:
+        - stem: Teixeira-da-Silva_2022
+          year: 2022
+          pmid: '35456645'
+          title: Population Pharmacokinetics of Valproic Acid in Pediatric and Adult Caucasian Patients
+        - stem: Moffett_2018
+          year: 2018
+          pmid: '29927880'
+          title: Fosphenytoin Population Pharmacokinetics in the Acutely Ill Pediatric Population
+        - stem: Tompson_2014
+          year: 2014
+          pmid: '24219007'
+          title: The interaction potential of retigabine (ezogabine) with other antiepileptic drugs
+      wikipedia:
+        url: https://en.wikipedia.org/wiki/Phenytoin?oldid=1383612517
+        sentence: Blood levels can be measured to determine the proper dose.
+        license: CC BY-SA 4.0
+  piperacillin:
+    status: curated
+    practice: selected
+    basis: beta-lactam antibiotic; levels are used in critically ill patients
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 3
+        examples:
+        - stem: Gatti_2025
+          year: 2025
+          pmid: '41339879'
+          title: Validation of a predictive risk score of aggressive PK/PD target non-attainment with continuous
+            infusion piperacillin/tazobactam or meropene
+        - stem: Sun_2025
+          year: 2025
+          pmid: '40765209'
+          title: Population Pharmacokinetics and Dosing Optimization of Piperacillin in Elderly Patients with Pneumonia
+            in the Intensive Care Unit
+        - stem: Veillette_2021
+          year: 2021
+          pmid: '33743171'
+          title: Pharmacokinetics and Pharmacodynamics of High-Dose Piperacillin-Tazobactam in Obese Patients
+  posaconazole:
+    status: curated
+    practice: routine
+    basis: triazole antifungal; trough levels guide the dose
+    evidence:
+      papers:
+        n_papers: 19
+        n_title: 2
+        n_abstract: 13
+        examples:
+        - stem: Dolton_2012_2
+          year: 2012
+          pmid: '22890761'
+          title: 'Multicenter study of posaconazole therapeutic drug monitoring: exposure-response relationship
+            and factors affecting concentration'
+        - stem: Dolton_2012
+          year: 2012
+          pmid: '22391534'
+          title: 'Posaconazole exposure-response relationship: evaluating the utility of therapeutic drug monitoring'
+        - stem: Yuan_2025
+          year: 2025
+          pmid: '39367622'
+          title: Pharmacokinetic, Pharmacodynamic and Pharmacogenetic Studies Related to Vincristine-Induced Peripheral
+            Neuropathy in Chinese Pediatric ALL P
+  prednisolone:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 66
+        n_title: 1
+        n_abstract: 10
+        examples:
+        - stem: van_2003
+          year: 2003
+          pmid: '12827231'
+          title: Increase in tacrolimus trough levels after steroid withdrawal
+        - stem: Tsuji_2026
+          year: 2026
+          pmid: '41967124'
+          title: The influence of CYP3A5 genotype on tacrolimus pharmacokinetics in patients with SLE
+        - stem: Bouazza_2025
+          year: 2025
+          pmid: '40411119'
+          title: 'Population pharmacokinetic modelling of prednisolone in systemic lupus erythematosus patients:
+            Analysis of exposure and disease activity'
+  primidone:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 107
+        n_title: 4
+        n_abstract: 9
+        examples:
+        - stem: Devanathan_2026
+          year: 2026
+          pmid: '42836661'
+          title: 'Lenacapavir initiation with concomitant primidone: A case report with therapeutic drug monitoring'
+        - stem: Bentué-Ferrer_2012
+          year: 2012
+          pmid: '23110839'
+          title: '[Therapeutic drug monitoring of primidone and phenobarbital]'
+        - stem: Rivas_2008
+          year: 2008
+          pmid: '18641550'
+          title: Population pharmacokinetics of lamotrigine with data from therapeutic drug monitoring in German
+            and Spanish patients with epilepsy
+  procainamide:
+    status: curated
+    practice: routine
+    basis: antiarrhythmic; levels of the drug and its active metabolite guide the dose
+    evidence:
+      papers:
+        n_papers: 50
+        n_title: 0
+        n_abstract: 1
+        examples:
+        - stem: Vollmer_2023
+          year: 2023
+          pmid: '34617854'
+          title: Procainamide pharmacokinetics during extracorporeal membrane oxygenation
+  rilpivirine:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 8
+        examples:
+        - stem: Fernández-González_2025
+          year: 2025
+          pmid: '40470947'
+          title: Influence of patient characteristics and oral lead-in on long-acting cabotegravir and rilpivirine
+            pharmacokinetics and outcomes in people wi
+        - stem: Kably_2025
+          year: 2025
+          pmid: '41110592'
+          title: Minimal impact of pregnancy on rilpivirine pharmacokinetics in women living with HIV
+        - stem: Fromage_2024
+          year: 2024
+          pmid: '38158596'
+          title: In Silico Pharmacokinetics Evaluation of Forgiveness for Doravirine and Rilpivirine
+  sirolimus:
+    status: curated
+    practice: routine
+    basis: mTOR inhibitor immunosuppressant with variable exposure
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 4
+        examples:
+        - stem: Methaneethorn_2022
+          year: 2022
+          pmid: '36308280'
+          title: 'Predictors of sirolimus pharmacokinetic variability identified using a nonlinear mixed effects
+            approach: a systematic review'
+        - stem: Lee_2015
+          year: 2015
+          pmid: '25940522'
+          title: Pharmacokinetics of sirolimus-eluting stents implanted in the neonatal arterial duct
+        - stem: Shihab_2014
+          year: 2014
+          pmid: '24861504'
+          title: 'Focus on mTOR inhibitors and tacrolimus in renal transplantation: pharmacokinetics, exposure-response
+            relationships, and clinical outcomes'
+  tacrolimus:
+    status: curated
+    practice: routine
+    basis: calcineurin inhibitor with a narrow therapeutic range and genotype-dependent clearance
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 4
+        n_abstract: 11
+        examples:
+        - stem: Umpiérrez_2026
+          year: 2026
+          pmid: '41673983'
+          title: 'Accelerating tacrolimus model-informed precision dosing in kidney transplant recipients: Model
+            evaluation and refinement strategies'
+        - stem: Hou_2025
+          year: 2025
+          pmid: '40029388'
+          title: Tacrolimus population pharmacokinetic model-informed precision dosing in adult liver transplant
+            patients
+        - stem: Hoffert_2024
+          year: 2024
+          pmid: '39304577'
+          title: 'Model-Informed Precision Dosing of Tacrolimus: A Systematic Review of Population Pharmacokinetic
+            Models and a Benchmark Study of Software To'
+  tamoxifen:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 278
+        n_title: 4
+        n_abstract: 8
+        examples:
+        - stem: Centanni_2024
+          year: 2024
+          pmid: '38842789'
+          title: 'Pharmacogenetic Testing or Therapeutic Drug Monitoring: A Quantitative Framework'
+        - stem: Agema_2023
+          year: 2023
+          pmid: '36753957'
+          title: 'Toward model-informed precision dosing for tamoxifen: A population-pharmacokinetic model with
+            a continuous CYP2D6 activity scale'
+        - stem: Mueller-Schoell_2021
+          year: 2021
+          pmid: '33165648'
+          title: Therapeutic drug monitoring of oral targeted antineoplastic drugs
+  teicoplanin:
+    status: curated
+    practice: routine
+    basis: glycopeptide antibiotic; trough levels guide the dose
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 8
+        examples:
+        - stem: Xu_2024
+          year: 2024
+          pmid: '39545249'
+          title: Population Pharmacokinetic/Pharmacodynamic Study of Linezolid in Hospital-Acquired Pneumonia Patients
+            with Renal Insufficiency
+        - stem: Kang_2023
+          year: 2023
+          pmid: '37634293'
+          title: Population pharmacokinetics and model-based dosing optimization of teicoplanin in elderly critically
+            ill patients with pneumonia
+        - stem: Fu_2022
+          year: 2022
+          pmid: '36506535'
+          title: Population pharmacokinetics and dosing optimization of unbound teicoplanin in Chinese adult patients
+  tezacaftor:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 96
+        n_title: 3
+        n_abstract: 10
+        examples:
+        - stem: Cafaro_2026
+          year: 2026
+          pmid: '41182908'
+          title: 'Therapeutic Drug Monitoring of Elexacaftor, Tezacaftor, and Ivacaftor: An Overview of Bioanalytical
+            Methods'
+        - stem: Mucci_2025
+          year: 2025
+          pmid: '40972400'
+          title: 'Development and application of a multimatrix LC-MS/MS method for quantifying elexacaftor-tezacaftor-ivacaftor:
+            Expanding therapeutic drug mo'
+        - stem: Choong_2022
+          year: 2022
+          pmid: '36015300'
+          title: 'Therapeutic Drug Monitoring of Ivacaftor, Lumacaftor, Tezacaftor, and Elexacaftor in Cystic Fibrosis:
+            Where Are We Now?'
+  theophylline:
+    status: curated
+    practice: routine
+    basis: bronchodilator with a narrow therapeutic index
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 2
+        examples:
+        - stem: Yalcin_2022
+          year: 2022
+          pmid: '36437518'
+          title: 'Population pharmacokinetics in critically ill neonates and infants undergoing extracorporeal membrane
+            oxygenation: a literature review'
+        - stem: Thomson_1992
+          year: 1992
+          pmid: '1587057'
+          title: Bayesian parameter estimation and population pharmacokinetics
+  tobramycin:
+    status: curated
+    practice: routine
+    basis: aminoglycoside antibiotic with a narrow margin between effect and kidney and ear toxicity
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 1
+        n_abstract: 4
+        examples:
+        - stem: Hashiguchi_2023
+          year: 2023
+          pmid: '37120413'
+          title: Population Pharmacokinetics and AUC-Guided Dosing of Tobramycin in the Treatment of Infections
+            Caused by Glucose-Nonfermenting Gram-Negative
+        - stem: Malehorn_2026
+          year: 2026
+          pmid: '42277183'
+          title: Pharmacokinetic analysis of conventional tobramycin dosing for infants in the cardiac intensive
+            care unit
+        - stem: Duong_2023
+          year: 2023
+          pmid: '36917735'
+          title: 'Tobramycin a Priori Dosing Regimens Based on PopPK Model Simulations in Critically Ill Patients:
+            Are They Transferable?'
+  ustekinumab:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 17
+        n_title: 3
+        n_abstract: 7
+        examples:
+        - stem: Wang_2026
+          year: 2026
+          pmid: '40925517'
+          title: Infliximab and Ustekinumab Clearance Better Predict Endoscopic Outcomes Than Trough Concentrations
+            in Crohn's Disease
+        - stem: Roblin_2024
+          year: 2024
+          pmid: '39382556'
+          title: 'Therapeutic drug monitoring in inflammatory bowel disease: recent developments'
+        - stem: Rodríguez-Fernández_2024
+          year: 2024
+          pmid: '39458624'
+          title: Model-Informed Precision Dosing for Personalized Ustekinumab Treatment in Plaque Psoriasis
+  valproic_acid:
+    status: curated
+    practice: routine
+    basis: antiepileptic with variable protein binding
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 0
+        n_abstract: 5
+        examples:
+        - stem: Chen_2025
+          year: 2025
+          pmid: '40617982'
+          title: 'Dosing prediction of valproic acid in pediatric patients with epilepsy: population pharmacokinetic
+            model or machine learning model?'
+        - stem: Teixeira-da-Silva_2022
+          year: 2022
+          pmid: '35456645'
+          title: Population Pharmacokinetics of Valproic Acid in Pediatric and Adult Caucasian Patients
+        - stem: Nakashima_2015
+          year: 2015
+          pmid: '26484865'
+          title: 'Determination of the Optimal Concentration of Valproic Acid in Patients with Epilepsy: A Population
+            Pharmacokinetic-Pharmacodynamic Analysis'
+  vancomycin:
+    status: curated
+    practice: routine
+    basis: glycopeptide antibiotic; dose set to trough or AUC targets because of its kidney toxicity and variable
+      clearance
+    evidence:
+      papers:
+        n_papers: 60
+        n_title: 6
+        n_abstract: 18
+        examples:
+        - stem: Kurt_2026
+          year: 2026
+          pmid: '42310132'
+          title: 'Evaluation of Vancomycin Therapeutic Drug Monitoring Strategies: Pharmacokinetic, Pharmacogenetic,
+            and Clinical Perspectives in a Prospectiv'
+        - stem: Morales_2026
+          year: 2026
+          pmid: '42457203'
+          title: 'Mapping Therapeutic Drug Monitoring Research in Low- and Middle-Income Countries: A Scoping Review
+            (2015-2024)'
+        - stem: Zhu_2026
+          year: 2026
+          pmid: '42294720'
+          title: 'PK/PD study of vancomycin in enterococcal infections: efficacy and safety assessment under the
+            guidance of TDM'
+      wikipedia:
+        url: https://en.wikipedia.org/wiki/Vancomycin?oldid=1372674281
+        sentence: Blood levels may be measured to determine the correct dose.
+        license: CC BY-SA 4.0
+  vincristine:
+    status: candidate
+    evidence:
+      papers:
+        n_papers: 59
+        n_title: 3
+        n_abstract: 5
+        examples:
+        - stem: Centanni_2024_2
+          year: 2024
+          pmid: '38842789'
+          title: 'Pharmacogenetic Testing or Therapeutic Drug Monitoring: A Quantitative Framework'
+        - stem: Centanni_2024
+          year: 2024
+          pmid: '38141094'
+          title: 'Model-Informed Precision Dosing to Reduce Vincristine-Induced Peripheral Neuropathy in Pediatric
+            Patients: A Pharmacokinetic and Pharmacodyn'
+        - stem: Barnett_2022
+          year: 2022
+          pmid: '34657763'
+          title: Vincristine dosing, drug exposure and therapeutic drug monitoring in neonate and infant cancer
+            patients
+  voriconazole:
+    status: curated
+    practice: routine
+    basis: triazole antifungal with highly variable exposure and genotype-dependent metabolism
+    evidence:
+      papers:
+        n_papers: 20
+        n_title: 2
+        n_abstract: 14
+        examples:
+        - stem: Sato_2019
+          year: 2019
+          pmid: '31155536'
+          title: '[Clinical Approach to Individualization of Antimicrobial Therapy Based on Pharmacokinetic/Pharmacodynamic
+            Analysis and Therapeutic Drug Moni'
+        - stem: Dolton_2012
+          year: 2012
+          pmid: '22391534'
+          title: 'Posaconazole exposure-response relationship: evaluating the utility of therapeutic drug monitoring'
+        - stem: Yang_2025
+          year: 2025
+          pmid: '40351349'
+          title: A Population Pharmacokinetics Study of Venetoclax Concomitant with Voriconazole in Patients with
+            Hematologic Malignancies

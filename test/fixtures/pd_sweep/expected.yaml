@@ -1,0 +1,91 @@
+# PD6 fixtures — hand-authored expectations for pk.engineer_pd on the five records frozen
+# beside this file (IMPROVEMENTS_2609 "PD6 fixtures — the corpus census (2026-09-21)"). The
+# Wen_2023 record includes the BLurate final-model row now linked from its existing transcript.
+#
+# Values are SI (PD3): a mass concentration in kg/m3 (ng/mL × 1e-6, mg/L × 1e-3,
+# mg/dL × 1e-2), time in s, a count / score / PRU as printed. check_points are the record's
+# own algebra at exposure 0, EC50 and ∞ — what a reviewer (PD5) and the wasm simulator
+# compare against. Each was reproduced by OpenModelica against Pharmacolibrary on
+# 2026-09-21 (response at EC50: 306, 0.052, 6.8238, 7.15; the line at 100 ng/mL: 1.66 ms).
+#
+# `bound` names the Q-code and the COLUMN the value must come from (P9): the final model over
+# the base model, the estimate over its SD / RSE, never a variability row.
+
+argatroban__Cox_2004__ACT:
+  template: sigmoid_emax
+  mechanism: null
+  E0: 148.0            # Q324 'E 0 (sec)'  — s
+  Emax: 316.0          # Q320 'E max (sec)' — stimulation, positive
+  EC50: 1.92e-3        # Q321 1920 ng/mL
+  gamma: 1.0
+  defaulted: [gamma]
+  flags: []
+  exposure_unit: ng/mL
+  check_points: {at_0: 148.0, at_EC50: 306.0, at_inf: 464.0}
+  model_id: Argatroban_Cox2004_PD_act
+  extends: Pharmacolibrary.Pharmacodynamic.SigmoidEmaxSweep
+
+allopurinol__Wen_2023__SU:
+  template: sigmoid_emax
+  E0: 0.090            # BLurate 9.0 mg/dL — Final model
+  Emax: -0.076         # Q323 Imax 7.6 mg/dL FINAL column (not 6.1 base), inhibition ⇒ −
+  EC50: 0.0176         # Q322 IC50 17.6 mg/L FINAL column (not 8.0 base)
+  gamma: 1.0
+  defaulted: [gamma]
+  flags_contain: [imax_as_negative_emax]
+  bound:
+    E0: {parameter_id: Q324, label: "BLurate (mg/dL) — Final model", value: 9.0}
+    Emax: {parameter_id: Q323, label: "Imax (mg/dL) — Final model", value: 7.6}
+    EC50: {parameter_id: Q322, label: "IC50 (mg/L) — Final model", value: 17.6}
+  exposure_unit: mg/L
+  check_points: {at_0: 0.09, at_EC50: 0.052, at_inf: 0.014}
+  model_id: Allopurinol_Wen2023_PD_su
+  extends: Pharmacolibrary.Pharmacodynamic.SigmoidEmaxSweep
+
+tamoxifen__van_2026__QTcF:
+  template: linear
+  E0: 6.6e-4           # Q324 'Intercept (off-drug) (ms)' 0.66 ms, not 'Baseline QTcF' −0.15
+  slope: 10.0          # Q335 0.01 ms per ng/mL = 0.01e-3 s / 1e-6 kg/m3
+  defaulted: []
+  flags_contain: [off_target_driver]      # the driver is paroxetine (S12)
+  bound:
+    E0: {parameter_id: Q324, value: 0.66}
+    slope: {parameter_id: Q335, value: 0.01}
+  exposure_unit: ng/mL
+  check_points: {at_0: 6.6e-4, per_exposure_unit: 10.0}
+  model_id: Tamoxifen_van2026_PD_qtcf
+  extends: Pharmacolibrary.Pharmacodynamic.LinearSweep   # library class since 2026-11-13
+
+clopidogrel__Jung_2024__PRU:
+  template: turnover
+  mechanism: IV        # record says indirect_response_ii, but Emax 57.84 > 1 ⇒ reciprocal
+  E0: 204.1667         # no baseline row: kin/kout = 1.225/0.006 (paper states 212.67)
+  Emax: 57.84          # Q320 'E max — Population mean' (0.501 is the SD column)
+  EC50: 6.732e-5       # Q321 67.32 ng/mL
+  gamma: 1.851
+  defaulted: []
+  flags_contain: [e0_from_kin_kout, emax_not_a_fraction]
+  bound:
+    Emax: {parameter_id: Q320, label: "E max — Population mean", value: 57.84}
+  exposure_unit: ng/mL
+  check_points: {at_0: 204.1667, at_EC50: 6.8238, at_inf: 3.4699}
+  model_id: Clopidogrel_Jung2024_PD_pru
+  extends: Pharmacolibrary.Pharmacodynamic.IndirectTurnoverSweep
+
+methotrexate__Pan_2026__PASI:
+  template: turnover
+  mechanism: I
+  E0: 14.3             # Q324 'Baseline PASI — Estimate' (not the RSE column, not 'BSV on baseline')
+  Emax: 1.0            # Q320 'E max' fixed to 1 (review row)
+  EC50: 9.5e-4         # Q321 0.95 µg/mL — Estimate (not 13.7 RSE, not 'BSV on EC50' 97.1)
+  gamma: 1.0
+  defaulted: [gamma]
+  flags_contain: [off_target_driver]      # the driver is adalimumab (S12)
+  bound:
+    E0: {parameter_id: Q324, label: "Baseline PASI — Estimate", value: 14.3}
+    EC50: {parameter_id: Q321, label: "EC50 (μg/mL) — Estimate", value: 0.95}
+  exposure_unit: μg/mL
+  check_points: {at_0: 14.3, at_EC50: 7.15, at_inf: 0.0}
+  model_id: Methotrexate_Pan2026_PD_pasi
+  extends: Pharmacolibrary.Interfaces.PartialExposureResponseSweep
+  equation: "response = E0*(1 - Emax*frac)"

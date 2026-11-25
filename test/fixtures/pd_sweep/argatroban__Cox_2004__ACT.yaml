@@ -1,0 +1,75 @@
+drug: argatroban
+key: Cox_2004::ACT
+frozen_from: knowledgebase/drugs/drug_argatroban/papers/_interpretpd.yaml
+frozen_on: '2026-09-21'
+record:
+  covariate_definitions: {}
+  driver:
+    driver_compound: argatroban
+    driver_unit_verbatim: ng/mL
+    kind: pk_record
+    pk_stem: Cox_2004
+    resolved_via: parameters
+    sequential_fit: false
+  effect_direction: stimulation
+  effect_form: unknown
+  interpretation_flags:
+  - effect_form unknown — PD equation not located; do not infer from table
+  - gap-filled Q320 (Emax) from this paper's review-tier values (primary lacked it)
+  - gap-filled Q321 (EC50) from this paper's review-tier values (primary lacked it)
+  - gap-filled Q324 (E0) from this paper's review-tier values (primary lacked it)
+  model_family: sigmoid_emax
+  parameters:
+  - category_id: G11
+    fixed: false
+    label_verbatim: E max (sec)
+    link_method: review_gapfill
+    parameter_id: Q320
+    parameter_name: Emax
+    rse_percent: null
+    source: Cox_2004:review
+    unit_system: null
+    unit_verbatim: sec
+    value: '316'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: EC 50 (ng/mL)
+    link_method: review_gapfill
+    parameter_id: Q321
+    parameter_name: EC50
+    rse_percent: null
+    source: Cox_2004:review
+    unit_system: driver_concentration
+    unit_verbatim: ng/mL
+    value: '1920'
+    value_expression: null
+  - category_id: G11
+    fixed: false
+    label_verbatim: E 0 (sec)
+    link_method: review_gapfill
+    parameter_id: Q324
+    parameter_name: E0
+    rse_percent: null
+    source: Cox_2004:review
+    unit_system: response
+    unit_verbatim: sec
+    value: '148'
+    value_expression: null
+  pd_tier: population
+  provenance:
+    screen_family: sigmoid_emax
+    stem: Cox_2004
+  response:
+    abbrev: ACT
+    biomarker_id: B0
+    biomarker_unit_template: ''
+    link_method: nil
+    loinc: ''
+    name: activated clotting time
+    type: continuous
+    unit_verbatim: sec
+  response_abbrev: ACT
+  status: extracted
+  stem: Cox_2004
+  template_id: PD_SigmoidEmax

@@ -1,0 +1,61 @@
+# _truth_pd.yaml — HAND-CURATED PD ground truth. The pipeline NEVER writes this.
+# Key: {stem}::{response_abbrev}. Params match on parameter_id (Q-code); record-level
+# fields are scored only when present. `expected: none` marks a paper with no PD model.
+#
+# Curated from Wen_2023.pdf (2026-08-26).
+
+# Wen Y-F et al., Br J Clin Pharmacol 2023;89:2964-2976 — population PKPD of OXYPURINOL
+# (allopurinol's active metabolite) in Hmong adults, NONMEM, sequential PK→PD fit (IPPSE).
+#
+# Section 3.3 "Final PD model": a DIRECT-EFFECT Emax model on serum urate with BLurate, Imax
+# and IC50. The Hill coefficient "could not be demonstrated to be different from 1.0 and was
+# subsequently fixed to unity" — so the family is emax, NOT sigmoid_emax, and gamma is not a
+# fitted parameter (it appears nowhere in Table 2 and is deliberately not curated).
+#
+# Values are Table 2, "Final model" column. The base-model column (BLurate 9.3, Imax 6.1,
+# IC50 8.0) is the same model before covariates; a bare response key means the model a
+# consumer would use, which is the final one.
+#
+# Deliberately NOT curated:
+#   CL/fm 1.05 L/h and V/fm 59.3 L (Table 2, "Fixed parameters") — those are the oxypurinol
+#     PK model, already curated in _truth_pk.yaml as Q351/Q367. They share the table with the
+#     PD rows but they are not the PD model.
+#   The covariate effects (standardized CrCL power -0.18 on baseline SU; PDZK1 rs12129861 A
+#     allele -0.27 on IC50) — scholarpd has no structured covariate model at all
+#     (covariate_definitions is always {}), so there is nothing for them to be scored against.
+#     The PDZK1 effect IS curated, as a PGx theta, in _truth_pgx.yaml.
+#   Between-subject variability, shrinkage and residual error — excluded here as in every
+#     other truth file in this KB.
+
+Wen_2023::SU:
+  expected: params
+  population: final model
+  response:
+    abbrev: SU
+    name: Serum urate
+    biomarker_id: B1
+  model_family: emax
+  template_id: PD_Emax
+  effect_form: additive
+  effect_direction: inhibition
+  # The PK model that drives the effect is fitted in THIS paper (sequential PK→PD with IPPSE,
+  # Section 2.5), so the driver is the paper's own PK record.
+  driver_kind: pk_record
+  pd_tier: population
+  status: extracted
+  params:
+  - parameter_id: Q324
+    name: BLurate
+    value: '9.0'
+    value_kind: scalar
+    unit: mg/dL
+  - parameter_id: Q323
+    name: Imax
+    value: '7.6'
+    value_kind: scalar
+    unit: mg/dL
+  - parameter_id: Q322
+    name: IC50
+    value: '17.6'
+    value_kind: scalar
+    unit: mg/L

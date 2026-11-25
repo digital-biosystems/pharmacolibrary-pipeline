@@ -1,0 +1,326 @@
+# Pharmacogenomics reference: phenotype vocabulary, per-gene diplotype→phenotype maps,
+# and HLA-type safety alleles. Per-gene and reusable across ALL drugs (never re-extracted
+# per drug). Authoritative source is CPIC/PharmVar; this is a compact bundled subset used by
+# scholarpgx.resolve_phenotype_map() and safety-allele routing. Extend as needed.
+
+# Controlled phenotype vocabulary (metabolizer axis) — CPIC standard terms + synonyms.
+phenotypes:
+  - id: UM
+    name: ultrarapid metabolizer
+    synonyms: ["ultrarapid metabolizer", "ultra-rapid metabolizer", "ultrarapid", "UM", "URM"]
+  - id: RM
+    name: rapid metabolizer
+    synonyms: ["rapid metabolizer", "rapid", "RM"]
+  - id: NM
+    name: normal metabolizer
+    synonyms: ["normal metabolizer", "extensive metabolizer", "EM", "NM", "normal", "wild-type", "wild type"]
+  - id: IM
+    name: intermediate metabolizer
+    synonyms: ["intermediate metabolizer", "intermediate", "IM"]
+  - id: PM
+    name: poor metabolizer
+    synonyms: ["poor metabolizer", "poor", "PM", "non-metabolizer"]
+  # Target/sensitivity genes (e.g. VKORC1) use a sensitivity axis, not the metabolizer axis.
+  - id: NS
+    name: normal sensitivity
+    synonyms: ["normal sensitivity", "normal responder"]
+  - id: SS
+    name: increased sensitivity
+    synonyms: ["increased sensitivity", "high sensitivity", "sensitive responder"]
+
+genes:
+  CYP2C9:
+    system: CPIC
+    uses_activity_score: false
+    kind: metabolizer
+    diplotype_phenotype:
+      "*1/*1": NM
+      "*1/*2": IM
+      "*1/*3": IM
+      "*2/*2": IM
+      "*2/*3": PM
+      "*3/*3": PM
+  CYP2C19:
+    system: CPIC
+    uses_activity_score: false
+    kind: metabolizer
+    diplotype_phenotype:
+      "*1/*1": NM
+      "*1/*17": RM
+      "*17/*17": UM
+      "*1/*2": IM
+      "*1/*3": IM
+      "*2/*2": PM
+      "*2/*3": PM
+      "*3/*3": PM
+  CYP2D6:
+    system: CPIC
+    uses_activity_score: true
+    kind: metabolizer
+    # activity score → phenotype (CPIC 2019 consensus)
+    activity_score_phenotype:
+      ">2.0": UM
+      "1.25-2.0": NM
+      "0.25-1.0": IM
+      "0": PM
+  CYP3A5:
+    system: CPIC
+    uses_activity_score: false
+    kind: metabolizer
+    diplotype_phenotype:
+      "*1/*1": NM
+      "*1/*3": IM
+      "*3/*3": PM
+  DPYD:
+    system: CPIC
+    uses_activity_score: true
+    kind: metabolizer
+    # activity score → phenotype (CPIC): 0 PM, 0.5–1.5 IM, 2 NM ('Activity Score 0', 'DPD AS 1.5')
+    activity_score_phenotype:
+      "0": PM
+      "0.5-1.5": IM
+      "2": NM
+  TPMT:
+    system: CPIC
+    uses_activity_score: false
+    kind: metabolizer
+    diplotype_phenotype:
+      "*1/*1": NM
+      "*1/*3A": IM
+      "*3A/*3A": PM
+  SLCO1B1:
+    system: CPIC
+    uses_activity_score: false
+    kind: transporter
+    # c.521T>C (rs4149056) genotypes, as the DPWG table labels its rows ('SLCO1B1 521 TC')
+    variant_phenotype:
+      "521 TT": NM
+      "521 TC": IM
+      "521 CC": PM
+      "rs4149056 TT": NM
+      "rs4149056 TC": IM
+      "rs4149056 CC": PM
+    diplotype_phenotype:
+      "*1/*1": NM
+      "*1/*5": IM
+      "*5/*5": PM
+  UGT1A1:
+    system: CPIC
+    uses_activity_score: false
+    kind: metabolizer
+    diplotype_phenotype:
+      "*1/*1": NM
+      "*1/*28": IM
+      "*28/*28": PM
+  # Transporter / carrier-axis genes: no CPIC metabolizer phenotype — effects are stratified
+  # on the genotype itself (genotype_defined axis). Listed so applies_to/system are known.
+  ABCB1:
+    system: PharmGKB
+    uses_activity_score: false
+    kind: transporter
+  ABCG2:
+    system: CPIC
+    uses_activity_score: false
+    kind: transporter
+  ABCC2:
+    system: PharmGKB
+    uses_activity_score: false
+    kind: transporter
+  SLC22A1:
+    system: PharmGKB
+    uses_activity_score: false
+    kind: transporter
+  SLC22A2:
+    system: PharmGKB
+    uses_activity_score: false
+    kind: transporter
+  SLC28A3:
+    system: PharmGKB
+    uses_activity_score: false
+    kind: transporter
+  NAT2:
+    system: PharmGKB
+    uses_activity_score: false
+    kind: metabolizer
+  CYP3A4:
+    system: CPIC
+    uses_activity_score: false
+    kind: metabolizer
+  COMT:
+    system: PharmGKB
+    uses_activity_score: false
+    kind: metabolizer
+  VKORC1:
+    system: CPIC
+    uses_activity_score: false
+    kind: target
+    # -1639G>A promoter variant → warfarin sensitivity
+    diplotype_phenotype:
+      "-1639GG": NS
+      "-1639GA": SS
+      "-1639AA": SS
+      "GG": NS
+      "GA": SS
+      "AA": SS
+  NUDT15:
+    system: CPIC
+    uses_activity_score: false
+    kind: metabolizer
+    diplotype_phenotype:
+      "*1/*1": NM
+      "*1/*3": IM
+      "*3/*3": PM
+  # Safety-only genes: no metabolizer/transporter/target phenotype axis — routed to
+  # safety_flags via the safety_alleles table below, never a covariate θ.
+  MT-RNR1:
+    system: CPIC
+    uses_activity_score: false
+    kind: safety
+  G6PD:
+    system: CPIC
+    uses_activity_score: false
+    kind: safety
+  RYR1:
+    system: CPIC
+    uses_activity_score: false
+    kind: safety
+  CACNA1S:
+    system: CPIC
+    uses_activity_score: false
+    kind: safety
+
+# Safety alleles: predict hypersensitivity, toxicity, or another severe adverse outcome —
+# NOT a parameter change. Routed to safety_flags, never a covariate θ. gene+drug is the
+# gate (see _safety_lookup) — a gene match alone is not sufficient (e.g. MT-RNR1 is a real
+# safety allele only for aminoglycosides, not for an unrelated drug).
+safety_alleles:
+  - gene: HLA-B
+    allele: "*57:01"
+    drug: abacavir
+    outcome: hypersensitivity reaction
+    guideline: CPIC
+  - gene: HLA-B
+    allele: "*15:02"
+    drug: carbamazepine
+    outcome: Stevens-Johnson syndrome / toxic epidermal necrolysis
+    guideline: CPIC
+  - gene: HLA-A
+    allele: "*31:01"
+    drug: carbamazepine
+    outcome: hypersensitivity / SJS-TEN
+    guideline: CPIC
+  - gene: HLA-B
+    allele: "*58:01"
+    drug: allopurinol
+    outcome: severe cutaneous adverse reaction
+    guideline: CPIC
+  - gene: HLA-B
+    allele: "*57:01"
+    drug: flucloxacillin
+    outcome: drug-induced liver injury
+    guideline: CPIC
+  - gene: MT-RNR1
+    allele: "m.1555A>G"
+    drug: amikacin
+    outcome: aminoglycoside-induced ototoxicity (permanent hearing loss)
+    guideline: CPIC
+  - gene: MT-RNR1
+    allele: "m.1555A>G"
+    drug: gentamicin
+    outcome: aminoglycoside-induced ototoxicity (permanent hearing loss)
+    guideline: CPIC
+  - gene: MT-RNR1
+    allele: "m.1555A>G"
+    drug: tobramycin
+    outcome: aminoglycoside-induced ototoxicity (permanent hearing loss)
+    guideline: CPIC
+  - gene: MT-RNR1
+    allele: "m.1555A>G"
+    drug: streptomycin
+    outcome: aminoglycoside-induced ototoxicity (permanent hearing loss)
+    guideline: CPIC
+  - gene: DPYD
+    allele: "*2A"
+    drug: fluorouracil
+    outcome: severe/fatal fluoropyrimidine toxicity (myelosuppression, GI)
+    guideline: CPIC
+  - gene: DPYD
+    allele: "*2A"
+    drug: capecitabine
+    outcome: severe/fatal fluoropyrimidine toxicity (myelosuppression, GI)
+    guideline: CPIC
+  - gene: TPMT
+    allele: "*3A"
+    drug: azathioprine
+    outcome: severe myelosuppression
+    guideline: CPIC
+  - gene: TPMT
+    allele: "*3A"
+    drug: mercaptopurine
+    outcome: severe myelosuppression
+    guideline: CPIC
+  - gene: TPMT
+    allele: "*3A"
+    drug: thioguanine
+    outcome: severe myelosuppression
+    guideline: CPIC
+  - gene: NUDT15
+    allele: "*3"
+    drug: azathioprine
+    outcome: severe myelosuppression
+    guideline: CPIC
+  - gene: NUDT15
+    allele: "*3"
+    drug: mercaptopurine
+    outcome: severe myelosuppression
+    guideline: CPIC
+  - gene: NUDT15
+    allele: "*3"
+    drug: thioguanine
+    outcome: severe myelosuppression
+    guideline: CPIC
+  - gene: G6PD
+    allele: deficient variant
+    drug: rasburicase
+    outcome: acute hemolysis / methemoglobinemia
+    guideline: CPIC
+  - gene: G6PD
+    allele: deficient variant
+    drug: dapsone
+    outcome: acute hemolysis
+    guideline: CPIC
+  - gene: G6PD
+    allele: deficient variant
+    drug: primaquine
+    outcome: acute hemolysis
+    guideline: CPIC
+  - gene: CYP2C9
+    allele: "*3"
+    drug: phenytoin
+    outcome: dose-related neurotoxicity (poor-metabolizer accumulation)
+    guideline: CPIC
+  - gene: CYP2C9
+    allele: "*3"
+    drug: siponimod
+    outcome: increased exposure — contraindicated/dose-reduced in poor metabolizers
+    guideline: CPIC
+  - gene: UGT1A1
+    allele: "*28"
+    drug: irinotecan
+    outcome: severe neutropenia / diarrhea (SN-38 accumulation)
+    guideline: CPIC
+  - gene: UGT1A1
+    allele: "*28"
+    drug: atazanavir
+    outcome: hyperbilirubinemia / jaundice
+    guideline: CPIC
+  - gene: RYR1
+    allele: MH-susceptible variant
+    drug: succinylcholine
+    outcome: malignant hyperthermia
+    guideline: CPIC
+  - gene: CACNA1S
+    allele: MH-susceptible variant
+    drug: succinylcholine
+    outcome: malignant hyperthermia
+    guideline: CPIC
