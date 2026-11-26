@@ -16,6 +16,7 @@
 # history file on every request, so it needs no restart. Nothing is committed or pushed: review
 # `git status` in this repository (history files) and in ../pharmacolibrary-docs (PHARMACOLIB_DOCS_DIR).
 # BENCH_DOCS=0 or --no-docs: do not touch the docs. BENCH_HISTORY: another history file.
+# BENCH_OUT: another overlay root (default: the benchmark root, `paths.benchmark_root()`).
 set -uo pipefail
 SCRIPT="$(readlink -f -- "${BASH_SOURCE[0]}")"
 REPO_ROOT="$(git -C "$(dirname -- "$SCRIPT")" rev-parse --show-toplevel)"
@@ -24,7 +25,8 @@ cd "$REPO_ROOT"
 export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 export PK_SCHOLAR_XCHECK=0
 BP="python -m pharmacolib.evaluation.periodic --history ${BENCH_HISTORY:-$REPO_ROOT/data/benchmarks/history.jsonl}"
-OUT="${BENCH_OUT:-benchmark}"
+# the overlays live in the benchmark root (PHARMACOLIB_BENCHMARK_ROOT, else <KB>/_eval/benchmark), not in ./benchmark
+OUT="${BENCH_OUT:-$(python -c 'from pharmacolib import paths; print(paths.benchmark_root())')}"
 log() { echo "[$(date '+%F %T')] [bench-record] $*"; }
 
 MODEL="" ALL=0 DOCS_ONLY=0 RC=0 DOCS="${BENCH_DOCS:-1}" RUN_ID="${BENCH_RUN_ID:-}"

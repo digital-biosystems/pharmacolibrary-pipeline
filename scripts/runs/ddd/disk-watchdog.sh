@@ -28,7 +28,7 @@ echo "[watchdog] $(date '+%F %T') started — sampling every ${INTERVAL}s, floor
 while :; do
   avail_kb=$(df --output=avail / | tail -1)
   avail_gb=$(awk -v k="$avail_kb" 'BEGIN{printf "%.1f", k/1048576}')
-  bench=$(du -sh "${PHARMACOLIB_BENCHMARK_ROOT:-benchmark}" 2>/dev/null | cut -f1)
+  bench=$(du -sh "${PHARMACOLIB_BENCHMARK_ROOT:-$(python -c 'from pharmacolib import paths; print(paths.benchmark_root())')}" 2>/dev/null | cut -f1)
   echo "[watchdog] $(date '+%F %T')  free=${avail_gb}G  benchmark/=${bench}" >> "$LOG"
 
   if awk -v a="$avail_gb" -v m="$MIN_GB" 'BEGIN{exit !(a < m)}'; then
