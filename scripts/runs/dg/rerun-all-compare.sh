@@ -24,7 +24,7 @@
 #   pre    knowledgebase/_snapshots/<label>-<stamp>/ — every drug's papers/_*.yaml, models/,
 #          sim/, websim/, the group's run record (data/runs/<label>.json) and its previous
 #          scholar log; then CODE_COMMIT_BEFORE.
-#   run    scripts/runs/dg/<label>.sh --force  (run-group.sh: picks + locks a free q8 host,
+#   run    scripts/runs/dg/run-group.sh <label> --force  (run-group.sh: picks + locks a free q8 host,
 #          GROBID/memory pre-flight, scholar_agent_set --force). A group that refuses to
 #          start (no free host, low memory) is retried after a wait — the queue never drops it.
 #   post   post-group.sh: engineer_agent_set (content-aware skip), fmu payloads, reviewer_agent_set --force
@@ -157,7 +157,7 @@ launch() {           # label -> fills a slot
   say "pre $label: snapshot"
   snap="$(snapshot_group "$label" | tail -1)"
   say "start $label (scholar --force)"
-  ( env -u RUN_LOGGED_CHILD RUN_LOGGED_FOLLOW=0 "$REPO_ROOT/scripts/runs/dg/$label.sh" --force \
+  ( env -u RUN_LOGGED_CHILD RUN_LOGGED_FOLLOW=0 "$REPO_ROOT/scripts/runs/dg/run-group.sh" "$label" --force \
       </dev/null >/dev/null 2>&1 ) &
   S_LABEL+=("$label"); S_PID+=("$!"); S_SNAP+=("$snap"); S_START+=("$(date +%s)")
 }

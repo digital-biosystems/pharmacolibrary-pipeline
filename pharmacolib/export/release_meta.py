@@ -11,13 +11,14 @@
 """
 from __future__ import annotations
 
+import re
 import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
 
 import yaml
 
-from pharmacolib import paths
+from pharmacolib import paths, publication_safety
 
 # directories whose untracked files count as 'the code differs from the commit'
 CODE_DIRS = ("pharmacolib", "scripts", "test", "pharmacolibrary.local.json")
@@ -29,9 +30,23 @@ def _git(*args: str, strip: bool = True) -> str:
     return out.strip() if strip else out.rstrip("\n")
 
 
-def git_state() -> dict:
-    """{commit, describe, tag, dirty, dirty_paths, pushed, remote_branches}.
+def public_url(remote: str) -> str:
+    """The https address of a git remote (`git@host:org/repo.git`, `ssh://git@host/org/repo`,
+    `https://host/org/repo.git`), or "" when it is empty, unrecognised or names a private host."""
+    remote = (remote or "").strip()
+    m = (re.match(r"^(?:ssh://)?git@([\w.-]+)[:/](.+?)/?$", remote)
+         or re.match(r"^https?://(?:[^@/]+@)?([\w.-]+)(?::\d+)?/(.+?)/?$", remote))
+    if not m:
+        return ""
+    url = f"https://{m.group(1)}/{re.sub(r'[.]git$', '', m.group(2))}"
+    return "" if publication_safety.has_private(url) else url
 
+
+def git_state() -> dict:
+    """{commit, describe, tag, dirty, dirty_paths, pushed, remote_branches, url, commit_url, tag_url}.
+
+    url, commit_url and tag_url: the public address of origin, of the release commit and of its
+    tag; empty when origin is missing or private.
     dirty: a tracked file differs from HEAD, or an untracked file sits in a code directory
     (a data file the pipeline wrote under data/runs does not change what the code does)."""
     def safe(*a, strip=True):
@@ -45,28 +60,33 @@ def git_state() -> dict:
                  if l.startswith("??") and l[3:].startswith(CODE_DIRS)]
     branches = [b.strip() for b in safe("branch", "-r", "--contains", commit).splitlines()
                 if b.strip() and "->" not in b] if commit else []
+    tag = safe("describe", "--tags", "--exact-match") or None
+    url = public_url(safe("remote", "get-url", "origin"))
     return {"commit": commit, "describe": safe("describe", "--tags", "--always"),
-            "tag": safe("describe", "--tags", "--exact-match") or None,
+            "tag": tag, "url": url, "commit_url": f"{url}/commit/{commit}" if url and commit else "",
+            "tag_url": f"{url}/tree/{tag}" if url and tag else "",
             "dirty": bool(tracked or untracked), "dirty_paths": sorted(tracked + untracked),
             "pushed": bool(branches), "remote_branches": branches}
 
 
-def commit_known(rev: str) -> tuple[bool, bool]:
-    """(the commit exists in this repository, a remote branch contains it)."""
+def commit_known(rev: str, repo: Path | str | None = None) -> tuple[bool, bool]:
+    """(the commit exists in the repository, a remote branch contains it). `repo` names another
+    checkout, for stage stamps that were written in the development repository."""
+    cwd = Path(repo) if repo else paths.REPO_ROOT
     rev = str(rev or "").split("+")[0]
     if not rev:
         return False, False
     try:
-        subprocess.run(["git", "cat-file", "-e", f"{rev}^{{commit}}"], cwd=paths.REPO_ROOT,
+        subprocess.run(["git", "cat-file", "-e", f"{rev}^{{commit}}"], cwd=cwd,
                        check=True, capture_output=True)
     except (subprocess.CalledProcessError, OSError):
         return False, False
-    out = subprocess.run(["git", "branch", "-r", "--contains", rev], cwd=paths.REPO_ROOT,
+    out = subprocess.run(["git", "branch", "-r", "--contains", rev], cwd=cwd,
                          capture_output=True, text=True)
     return True, bool(out.stdout.strip())
 
 
-def stage_commits(stamp_docs: dict[str, dict]) -> dict:
+def stage_commits(stamp_docs: dict[str, dict], repo: Path | str | None = None) -> dict:
     """{stage: [{commit, dirty, drugs, in_repo, pushed}], ...} from {drug: stamps}.
 
     A stamp `a7a8aa91+dirty` names the commit the stage ran on and says the working tree
@@ -81,7 +101,7 @@ def stage_commits(stamp_docs: dict[str, dict]) -> dict:
     for stage, c in sorted(count.items()):
         rows = []
         for g, n in sorted(c.items(), key=lambda kv: (-kv[1], kv[0])):
-            exists, pushed = commit_known(g)
+            exists, pushed = commit_known(g, repo)
             rows.append({"commit": g.split("+")[0], "dirty": g.endswith("+dirty"), "drugs": n,
                          "in_repo": exists, "pushed": pushed})
         out[stage] = rows

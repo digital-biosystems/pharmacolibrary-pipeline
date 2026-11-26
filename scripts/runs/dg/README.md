@@ -1,28 +1,34 @@
-# `dg-*` group runs
+# `dg-*` and `tg-*` group runs
 
-One script per ATC group from `data/inputs/drug_groups.yaml` — ~13 drugs, about six hours,
-independent of every other group. A failure costs one group, not a corpus run. By default, one
-group at a time uses each resource; optional slot capacity and parallel override are described below.
+Groups come from `data/inputs/drug_groups.yaml` (ATC drug groups, `dg-*`, ~13 drugs, about six hours)
+and `data/inputs/toxin_groups.yaml` (T3DB toxin groups, `tg-*`, 15-30 toxins). Each group is
+independent of every other: a failure costs one group, not a corpus run. By default, one group at a
+time uses each resource; optional slot capacity and parallel override are described below.
+
+One launcher starts any group, by name:
 
 ```bash
-scripts/runs/dg/dg-C09A.sh                 # start one group (detached; Ctrl-C detaches, job lives)
-scripts/runs/dg/dg-C09A.sh --force         # extra args pass through to scholar_agent_set
-DG_OLLAMA_URL=http://example.invalid scripts/runs/dg/dg-J01C-2.sh
+scripts/runs/dg/dg.sh dg-C09A              # start one group (detached; Ctrl-C detaches, job lives)
+scripts/runs/dg/dg.sh C09A                 # the same: a bare ATC label gets the dg- prefix
+scripts/runs/dg/dg.sh tg-PEST-1            # a toxin group (toxin store, PHARMACOLIB_TOXIN_MODE=1)
+scripts/runs/dg/dg.sh dg-C09A --force      # extra args pass through to scholar_agent_set
+scripts/runs/dg/dg.sh --list               # every group of both registries
+DG_OLLAMA_URL=http://example.invalid scripts/runs/dg/dg.sh dg-J01C-2
+DG_STAGES=scholar scripts/runs/dg/dg.sh tg-FUNG-2           # extraction only
 scripts/lib/run_logged.sh --attach scholar-dg-C09A.log      # re-attach later
 kill -TERM -"$(cat logs/scholar-dg-C09A.log.pid)"                # stop it
 ```
 
-`run-group.sh` holds the logic; the 397 `dg-*.sh` files are one `exec` line each and exist so a
-group can be started, spotted in `ps` and re-attached **by name**. Regenerate them after a
-registry rebuild — stale wrappers are deleted, so a dropped label cannot keep running:
+`run-group.sh` holds the logic and `dg.sh` only names the group for it. A `tg-*` label makes
+`run-group.sh` export `PHARMACOLIB_TOXIN_MODE=1` (every name resolves into `knowledgebase/toxins/`,
+never the drug copy of a toxin) and resolve its members through `toxin_groups`; the three stages
+(scholar, engineer, reviewer) and the pre-flight checks are the same. Rebuild a registry with
+`python -m pharmacolib.drug_groups --build` or `python -m pharmacolib.toxin_groups --build`. Many
+groups, N at a time: `run-queue.sh --groups "$(python -m pharmacolib.toxin_groups --list | awk '{print $1}' | paste -sd,)" --max 4`.
 
-```bash
-python -m pharmacolib.drug_groups --build --emit-scripts
-```
-
-The wrappers acquire per-drug leases under `data/runs/.job-locks/` and numbered Ollama/API
+Group runs acquire per-drug leases under `data/runs/.job-locks/` and numbered Ollama/API
 resource slots under `data/runs/.hosts/`. This also applies when `DG_OLLAMA_URL` pins a host, and
-to `xcheck-group.sh` and `scripts/agents/orchestrate.sh`, so manual wrapper invocations and
+to `xcheck-group.sh` and `scripts/agents/orchestrate.sh`, so manual launches and
 dashboard-launched scripts share the same accounting. Set `DG_RESOURCE_SLOTS=N` to configure
 normal concurrency for one resource. If all slots are occupied, a dashboard user can confirm a
 parallel run; manually, `DG_ALLOW_RESOURCE_OVERLAP=1` claims an overflow slot. Parallel use can

@@ -19,7 +19,7 @@
 #     <domain>: {<key>: ...}                   applies to both modalities
 #     the value in the module                  today's behaviour
 #
-# Modality is 'toxin' when PHARMACOLIB_TOXIN_MODE is set (scripts/runs/tg/run-group.sh does
+# Modality is 'toxin' when PHARMACOLIB_TOXIN_MODE is set (scripts/runs/dg/run-group.sh does
 # that for a tg-* group), else 'drug'. It is read at import time, because these are
 # module-level constants.
 #
@@ -54,7 +54,7 @@ scholar_agent:
     ("population pharmacokinetics"[tiab] OR "compartmental model"[tiab] OR "pharmacokinetics"[tiab] OR "clearance"[tiab] OR "volume of distribution"[tiab])
 
 # ── toxin modality ────────────────────────────────────────────────────────────────────────
-# Applied only when PHARMACOLIB_TOXIN_MODE is set (scripts/runs/tg/run-group.sh). A drug run
+# Applied only when PHARMACOLIB_TOXIN_MODE is set (scripts/runs/dg/run-group.sh). A drug run
 # never reads these keys.
 #
 # Only the PubMed TOPICS are set. They decide which literature is fetched, which bounds

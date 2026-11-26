@@ -32,7 +32,7 @@ say "resume $LABEL (scholar --force --start-from $START)"
 # A group that refuses to start (no free host, low memory) exits within seconds; wait and
 # try again rather than running the post-pass on nothing.
 while :; do
-  env -u RUN_LOGGED_CHILD RUN_LOGGED_FOLLOW=0 "$REPO_ROOT/scripts/runs/dg/$LABEL.sh" \
+  env -u RUN_LOGGED_CHILD RUN_LOGGED_FOLLOW=0 "$REPO_ROOT/scripts/runs/dg/run-group.sh" "$LABEL" \
     --force --start-from "$START" "$@" </dev/null >/dev/null 2>&1
   rc=$?
   if [ "$rc" -ne 0 ] && [ $(( $(date +%s) - t0 )) -lt 120 ]; then

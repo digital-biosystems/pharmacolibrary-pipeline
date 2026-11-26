@@ -15,9 +15,7 @@
 #   scripts/runs/dg/run-group.sh dg-C09A --force         # extra args go to scholar_agent_set
 #   DG_OLLAMA_URL=http://host:56456 scripts/runs/dg/run-group.sh dg-J01C-2
 #
-# The per-group wrappers next to this file (dg-C09A.sh …) are one line each and exist so a
-# group can be started, found in `ps`, and re-attached by name. Regenerate them with
-# `python -m pharmacolib.drug_groups --emit-scripts`.
+# dg/dg.sh names a group the same way (`dg.sh C09A`, `dg.sh tg-PEST-1`, `dg.sh --list`).
 #
 # Backend: e-INFRA CZ (einfracz) with qwen3.8-27b by default, one panel at a time on it
 # (PANEL_SLOTS, default 1: a second panel run while one holds the slot is refused, or waits

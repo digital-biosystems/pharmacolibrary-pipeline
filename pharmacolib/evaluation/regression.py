@@ -35,7 +35,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 from pharmacolib import paths as _paths  # noqa: E402
 
-# Caches and parsed papers: the machine's own <knowledgebase>/_regression_kb (build_test_kb.py fills
+# Caches and parsed papers: the machine's own <knowledgebase>/_eval/regression (build_test_kb.py fills
 # it from the real KB). The curated truth is tracked in data/truth.
 TEST_KB = _paths.regression_kb_root()
 TRUTH_KB = _paths.REGRESSION_TRUTH_ROOT

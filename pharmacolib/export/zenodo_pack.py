@@ -162,6 +162,8 @@ def release_info(args) -> dict:
     return {"created": now.isoformat(timespec="seconds"), "snapshot_date": now.date().isoformat(),
             "dataset": args.dataset, "source": args.source, "git_commit": st["commit"],
             "git_describe": st["describe"], "git_tag": st["tag"], "git_dirty": st["dirty"],
+            "git_url": st.get("url", ""), "git_commit_url": st.get("commit_url", ""),
+            "git_tag_url": st.get("tag_url", ""),
             "git_dirty_paths": st["dirty_paths"], "git_pushed": st["pushed"],
             "allow_dirty": bool(getattr(args, "allow_dirty", False)),
             "allow_untagged": bool(getattr(args, "allow_untagged", False)),
@@ -808,7 +810,7 @@ def zenodo_metadata(v: str, args, info: dict, s: dict, drugs: list[str]) -> dict
     deps = {k: (d or {}).get("deposition") for k, d in (cfg.get("datasets") or {}).items()}
     html = [f"<p>{_summary(v, args, s)}</p>",
             "<p><b>Contents.</b> " + " ".join(_contents(v, s, drugs)) + "</p>",
-            "<p><b>Snapshot.</b> " + snapshot_line(info).replace("`", "") + "</p>"]
+            "<p><b>Snapshot.</b> " + _md_links_html(snapshot_line(info).replace("`", "")) + "</p>"]
     if v != "research":
         html.append("<p><b>Licences.</b> Each file keeps the licence of its paper, recorded per file in "
                     "MANIFEST.csv (<code>file_license</code>, <code>licence_basis</code>, "
@@ -838,6 +840,8 @@ def zenodo_metadata(v: str, args, info: dict, s: dict, drugs: list[str]) -> dict
             rel.append({"relation": "isSourceOf", "identifier": cfg["library_doi"], "scheme": "doi"})
     if cfg.get("site"):
         rel.append({"relation": "isDocumentedBy", "identifier": cfg["site"], "scheme": "url"})
+    if info.get("git_commit_url"):            # the code that built this snapshot, at its commit
+        rel.append({"relation": "isCompiledBy", "identifier": info["git_commit_url"], "scheme": "url"})
     return {"title": ds.get("title") or f"Pharmacolibrary {v}", "upload_type": "dataset",
             "description": "".join(html), "access_right": "open",
             "license": ds.get("license") or "cc-by-4.0",
@@ -845,6 +849,11 @@ def zenodo_metadata(v: str, args, info: dict, s: dict, drugs: list[str]) -> dict
                          for c in cfg.get("creators") or []],
             "keywords": list(cfg.get("keywords") or []), "related_identifiers": rel,
             "version": info.get("snapshot_date") or info.get("created", "")[:10]}
+
+
+def _md_links_html(text: str) -> str:
+    """[label](url) → <a href="url">label</a>, for the one-line snapshot sentence."""
+    return re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', text)
 
 
 def snapshot_line(info: dict) -> str:
@@ -855,8 +864,11 @@ def snapshot_line(info: dict) -> str:
         flags.append("built with --allow-dirty: the working tree had uncommitted changes")
     if info.get("allow_untagged") and not info.get("git_tag"):
         flags.append("built from an untagged commit")
+    commit = f"`{info['git_commit']}`"
+    if info.get("git_commit_url"):
+        commit = f"[{commit}]({info['git_commit_url']})"
     return (f"Snapshot {info.get('snapshot_date') or info['created'][:10]}, built from commit "
-            f"`{info['git_commit']}`{tag} of the Pharmacolibrary pipeline"
+            f"{commit}{tag} of the Pharmacolibrary pipeline"
             + (f" ({'; '.join(flags)})" if flags else "") + ".")
 
 
@@ -997,6 +1009,7 @@ def write_docs(out: Path, args, info: dict, rows: list[dict], rep: dict | None, 
           f"version: \"{meta['version']}\"",
           f"date-released: \"{info.get('snapshot_date') or info['created'][:10]}\"",
           f"commit: \"{info['git_commit']}\"",
+          *([f"repository-code: \"{info['git_url']}\""] if info.get("git_url") else []),
           f"url: \"{cfg.get('site')}\""]
     if dep:
         C.append(f"doi: \"10.5281/zenodo.{dep}\"")
@@ -1231,6 +1244,7 @@ def write_zenodo_description(out: Path) -> None:
         f"# Zenodo description — {meta['title']}\n\n"
         f"Version {meta['version']} · snapshot {rel.get('snapshot_date')} · commit "
         f"`{rel['git_commit']}`{' · tag `' + rel['git_tag'] + '`' if rel.get('git_tag') else ''} · "
+        f"{rel['git_commit_url'] + ' · ' if rel.get('git_commit_url') else ''}"
         f"{rel['files']:,} files in the shards\n\n{text}\n\n"
         f"## HTML sent to Zenodo\n\n```html\n{desc}\n```\n", encoding="utf-8")
 
@@ -1258,6 +1272,9 @@ def main() -> int:
                     help="package although the git tree has changes (recorded in RELEASE.json)")
     ap.add_argument("--allow-untagged", action="store_true",
                     help="package although HEAD carries no tag (recorded in RELEASE.json)")
+    ap.add_argument("--stage-repo", type=Path, metavar="DIR",
+                    help="the checkout whose history the stage stamps name, when it is not this one "
+                         "(the stamps of a knowledge base written before this repository began)")
     ap.add_argument("--allow-unpushed", action="store_true",
                     help="package although the release commit or a stage commit is not pushed")
     ap.add_argument("--exclude-manifest-only", action="store_true",
@@ -1319,7 +1336,10 @@ def main() -> int:
     collector = rt.Collector() if args.dataset == "research" else None
     stage_info: dict = {}
     if args.dataset == "research":
-        stage_info = rm.stage_commits(rm.read_stamps(dirs))
+        stage_info = rm.stage_commits(rm.read_stamps(dirs), args.stage_repo)
+        if args.stage_repo:
+            info["stage_commits_note"] = ("the stage stamps name commits of the development history that "
+                                          "preceded this repository; they are not in it")
         problems = rm.stage_commit_problems(stage_info)
         for pr in problems:
             print(f"[zenodo_pack] {pr}")

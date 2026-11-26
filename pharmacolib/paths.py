@@ -204,7 +204,7 @@ def toxin_mode() -> bool:
 
     781 toxins also exist as drug_* directories, so name resolution is genuinely ambiguous
     and cannot be decided per call site — the pipeline resolves a name through
-    find_drug_dir() in 99 places. A tg-* run sets this flag once (scripts/runs/tg/
+    find_drug_dir() in 99 places. A tg-* run sets this flag once (scripts/runs/dg/
     run-group.sh) and every one of those call sites then lands in the toxin store, so a
     group's data stays under a single root instead of half of it silently going to the drug
     copy. Off by default: drug runs resolve exactly as before.
@@ -568,7 +568,7 @@ def drugs_dku_dirs(names=None) -> list[Path]:
 # (Liao 2008 for arsenic, Kjellström & Nordberg 1978 for cadmium).
 #
 # Members resolve to the TOXIN store, so a ttd run needs PHARMACOLIB_TOXIN_MODE=1 —
-# scripts/runs/tg/run-group.sh sets it. Override with PHARMACOLIB_TOXINS_TTD="a,b,...".
+# scripts/runs/dg/run-group.sh sets it. Override with PHARMACOLIB_TOXINS_TTD="a,b,...".
 TOXINS_TTD = [
     "arsenic",
     "cadmium",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Populate the regression test KB (<knowledgebase>/_regression_kb) from the real knowledgebase.
+"""Populate the regression test KB (<knowledgebase>/_eval/regression) from the real knowledgebase.
 
 For each curated drug we copy ONLY its truth-relevant papers plus the artifacts the pipeline needs:
   papers/{stem}.pdf, _metadata.yaml, _supplement*         (LIVE inputs)
@@ -28,7 +28,7 @@ sys.path.insert(0, str(REPO))
 from pharmacolib import paths  # noqa: E402
 
 SRC_KB = paths.configured_kb_root()            # the machine's real knowledgebase
-TEST_KB = paths.regression_kb_root()           # <knowledgebase>/_regression_kb, never tracked
+TEST_KB = paths.regression_kb_root()           # <knowledgebase>/_eval/regression, never tracked
 TRUTH_KB = paths.REGRESSION_TRUTH_ROOT         # the curated truth, tracked in data/truth
 
 # curated drug → the stems (papers) that carry ground truth (hardcoded SEED). The live registry is

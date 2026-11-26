@@ -15,9 +15,7 @@
 # them against the papers' reported values). DG_STAGES=scholar stops after the first.
 #   DG_OLLAMA_URL=http://host:56456 scripts/runs/dg/run-group.sh dg-J01C-2
 #
-# The per-group wrappers next to this file (dg-C09A.sh …) are one line each and exist so a
-# group can be started, found in `ps`, and re-attached by name. Regenerate them with
-# `python -m pharmacolib.drug_groups --emit-scripts`.
+# dg.sh next to this file is the single launcher: `dg.sh C09A`, `dg.sh tg-PEST-1`, `dg.sh --list`.
 #
 # Environment: DG_MODEL, DG_VISION_MODEL, DG_OLLAMA_URL override the defaults below;
 # DG_BACKEND=openai DG_MODEL=gpt-6-luna [DG_EFFORT=high] runs the group on the OpenAI API.

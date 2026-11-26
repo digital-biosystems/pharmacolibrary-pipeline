@@ -56,7 +56,7 @@ THRESHOLDS: dict = _load_yaml(CONFIG_DIR / "thresholds.yaml")
 #
 # Modality is read from the environment at import time because these are module-level
 # constants, and a tg-* run exports PHARMACOLIB_TOXIN_MODE before the process starts
-# (scripts/runs/tg/run-group.sh).
+# (scripts/runs/dg/run-group.sh).
 
 DRUG, TOXIN = "drug", "toxin"
 

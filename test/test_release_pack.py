@@ -234,3 +234,25 @@ def test_one_snapshot_date_in_every_document(tmp_path):
     cff = yaml.safe_load((tmp_path / "CITATION.cff").read_text())
     assert cff["date-released"] == "2026-11-19" and cff["commit"] == "abc1234"
     assert json.loads((tmp_path / ".zenodo.json").read_text())["version"] == "2026-11-19"
+
+
+def test_public_url_normalises_remotes_and_drops_private_hosts():
+    assert rm.public_url("git@github.com:org/pharmacolibrary-pipeline.git") == \
+        "https://github.com/org/pharmacolibrary-pipeline"
+    assert rm.public_url("https://github.com/org/repo.git/") == "https://github.com/org/repo"
+    assert rm.public_url("ssh://git@github.com/org/repo") == "https://github.com/org/repo"
+    assert rm.public_url("") == "" and rm.public_url("/some/local/path") == ""
+
+
+def test_snapshot_line_links_the_commit_and_the_metadata_names_it():
+    info = {**INFO_FOR_LINK, "git_commit_url": "https://github.com/org/repo/commit/abc1234",
+            "git_url": "https://github.com/org/repo"}
+    line = Z.snapshot_line(info)
+    assert "[`abc1234`](https://github.com/org/repo/commit/abc1234)" in line
+    assert '<a href="https://github.com/org/repo/commit/abc1234">abc1234</a>' in \
+        Z._md_links_html(line.replace("`", ""))
+    assert "https://" not in Z.snapshot_line({**INFO_FOR_LINK})
+
+
+INFO_FOR_LINK = {"created": "2026-11-26T00:00:00+00:00", "snapshot_date": "2026-11-26",
+                 "git_commit": "abc1234", "git_tag": "v26.11-rc14", "git_dirty": False, "allow_dirty": False}

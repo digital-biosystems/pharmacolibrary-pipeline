@@ -41,7 +41,7 @@ topics swap via `config/prompts.yaml`; the code does not fork.
 | `knowledgebase/inputs/` | shared bulk downloads: DrugBank, EMA, ClinPGx, T3DB, PubChem and anatomogram sources |
 | `data/inputs/` | tracked ontologies, panel definitions and the ATC scraper (WHO snapshots are regenerated) |
 | `data/runs/` | per-checkout run summaries and scheduler state, ignored by Git except for `cloudflare_hosts.yaml` |
-| `scripts/runs/dg/`, `scripts/runs/tg/` | per-group run scripts for drugs and toxins |
+| `scripts/runs/dg/` | group runs: `dg.sh <group>` starts one drug (`dg-*`) or toxin (`tg-*`) group, `dg.sh --list` lists them |
 | `data/truth/`, `pharmacolib/evaluation/`, `scripts/eval/` | curated ground truth, scorers, the regression gate and the benchmark launchers |
 | `docs/` | docsify site rendered deterministically from the KB |
 
