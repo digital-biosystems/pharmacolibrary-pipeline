@@ -29,8 +29,10 @@ LAYOUT = {
               "drugs_non_atc/drug_<slug>/": "drugs without one (investigational compounds, ions …)"},
     "slug": "'drug_' + the lower-cased generic name with every run of non-alphanumerics replaced by '_'",
     "folder": {"manifest.yaml": "names, synonyms, brands, ATC codes and database identifiers",
-               "_stage_stamps.yaml": "per stage (scholar, engineer, reviewer): finished_at, git "
-                                     "(commit, '+dirty' when the working tree differed), model",
+               "_stage_stamps.yaml": "per stage (scholar, engineer, reviewer): finished_at, git and git_url "
+                                     "(the release commit of the public repository), development_commit "
+                                     "(the commit of the earlier development history the stage ran on, "
+                                     "'+dirty' when the working tree differed), model",
                "papers/": "pubmed_results.yaml, `<Author>_<Year>[_<n>]_metadata.yaml` (bibliographic record "
                           "and licence evidence of each paper) and the stage files below",
                "models/": "generated simulation models (Modelica, SBML, CellML, MATLAB, FMU), the scripts "

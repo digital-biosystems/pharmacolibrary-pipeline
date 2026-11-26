@@ -140,6 +140,43 @@ def _dump(obj) -> bytes:
                      default_flow_style=False).encode("utf-8")
 
 
+# {"git": short commit, "git_url": commit URL} of the public repository, set by main() when the stage
+# stamps name the history of a predecessor checkout (--stage-repo); empty otherwise.
+_PUBLIC_STAMP: dict = {}
+
+
+def public_stamps(data: bytes) -> bytes:
+    """A shipped _stage_stamps.yaml that names this repository's release commit.
+
+    The stamps of the knowledge base name commits of the development history that preceded the public
+    repository. Each stage keeps that commit as `development_commit` (with '+dirty' when the tree
+    differed) and gets `git` / `git_url` naming the release commit of the public repository, which
+    holds the same code without the earlier history. Unchanged when no public commit is set."""
+    if not _PUBLIC_STAMP:
+        return data
+    try:
+        doc = yaml.safe_load(data.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError):
+        return data
+    if not isinstance(doc, dict):
+        return data
+    out: dict = {}
+    for stage, st in doc.items():
+        if not isinstance(st, dict) or not st.get("git"):
+            out[stage] = st
+            continue
+        new: dict = {}
+        for k, v in st.items():
+            if k == "git":
+                new["git"] = _PUBLIC_STAMP["git"]
+                new["git_url"] = _PUBLIC_STAMP["git_url"]
+                new["development_commit"] = v
+            else:
+                new[k] = v
+        out[stage] = new
+    return _dump(out)
+
+
 def _git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=paths.REPO_ROOT, capture_output=True, text=True,
                           check=True).stdout.strip()
@@ -532,6 +569,8 @@ def _research_items(d: Path, allow_nc: bool, files: dict | None = None, tally: "
                 obj = clean_manifest(_load(d / name), d)
                 files["manifest.yaml"] = obj
                 yield name, _dump(obj), d / name, proj
+            elif name == "_stage_stamps.yaml":
+                yield name, public_stamps((d / name).read_bytes()), d / name, proj
             else:
                 yield name, (d / name).read_bytes(), d / name, proj
     for f in sorted((d / "papers").iterdir()) if (d / "papers").is_dir() else []:
@@ -1337,9 +1376,13 @@ def main() -> int:
     stage_info: dict = {}
     if args.dataset == "research":
         stage_info = rm.stage_commits(rm.read_stamps(dirs), args.stage_repo)
-        if args.stage_repo:
-            info["stage_commits_note"] = ("the stage stamps name commits of the development history that "
-                                          "preceded this repository; they are not in it")
+        if args.stage_repo and info.get("git_commit_url"):
+            _PUBLIC_STAMP.update({"git": str(info["git_commit"])[:8], "git_url": info["git_commit_url"]})
+            info["stage_commits_note"] = (
+                "stage_commits lists the commits of the development history that preceded this repository "
+                "(the 'development_commit' of each _stage_stamps.yaml); that history is not in the public "
+                "repository, whose release commit holds the same code. The shipped stamps name the release "
+                "commit as 'git' and 'git_url'.")
         problems = rm.stage_commit_problems(stage_info)
         for pr in problems:
             print(f"[zenodo_pack] {pr}")

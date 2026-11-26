@@ -256,3 +256,18 @@ def test_snapshot_line_links_the_commit_and_the_metadata_names_it():
 
 INFO_FOR_LINK = {"created": "2026-11-26T00:00:00+00:00", "snapshot_date": "2026-11-26",
                  "git_commit": "abc1234", "git_tag": "v26.11-rc14", "git_dirty": False, "allow_dirty": False}
+
+
+def test_stage_stamps_name_the_public_commit_and_keep_the_development_commit(monkeypatch):
+    import yaml
+    from pharmacolib.export import zenodo_pack as zp
+    raw = yaml.dump({"scholar": {"finished_at": "t1", "git": "9286dbd7", "model": "m"},
+                     "reviewer": {"finished_at": "t2", "git": "deae1d3b+dirty"}}, sort_keys=False).encode()
+    monkeypatch.setattr(zp, "_PUBLIC_STAMP", {})
+    assert zp.public_stamps(raw) == raw                       # no public commit: untouched
+    monkeypatch.setattr(zp, "_PUBLIC_STAMP", {"git": "8c8380fa", "git_url": "https://github.com/o/r/commit/8c8380fa"})
+    out = yaml.safe_load(zp.public_stamps(raw))
+    assert out["scholar"] == {"finished_at": "t1", "git": "8c8380fa",
+                              "git_url": "https://github.com/o/r/commit/8c8380fa",
+                              "development_commit": "9286dbd7", "model": "m"}
+    assert out["reviewer"]["development_commit"] == "deae1d3b+dirty" and out["reviewer"]["git"] == "8c8380fa"
