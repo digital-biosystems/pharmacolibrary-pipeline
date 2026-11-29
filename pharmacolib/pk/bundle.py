@@ -361,6 +361,13 @@ def bundle_record(drug: str, model_id: str, *, docs_dir: Path,
         return {}
 
     out = {}
+    if not dry_run:
+        # The FMI archive packages the payload: one written from an older .mo would ship the
+        # old values beside the new model (export.fmu.payload_is_stale).
+        from pharmacolib.export.fmu import payload_is_stale, write_param_payload
+        if payload_is_stale(mroot.parent, model_id):
+            write_param_payload(mroot.parent, model_id)
+            print(f"[bundle] {model_id}: payload rewritten from its current .mo")
     base = pgx_base(model_id) if (mroot / "modelica" / "pgx" / f"{model_id}.mo").is_file() else None
     # Curated PGx scenarios have their own payload; legacy inherited models share the PK one.
     pgx_payload = model_id if base and (mroot / "fmu_params" / f"{model_id}_params.json").is_file() else base

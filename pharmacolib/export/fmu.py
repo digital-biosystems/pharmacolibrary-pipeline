@@ -1283,6 +1283,45 @@ def _pd_reference(mo: Path, params: dict) -> tuple:
     return obs, ref, stop, axis, units
 
 
+def payload_source(drug_dir: Path, model_id: str) -> Path | None:
+    """The .mo a model's payload is read from (models/modelica/ or, for a PD sweep, pd/)."""
+    for mo in (drug_dir / "models" / "modelica" / f"{model_id}.mo",
+               drug_dir / "models" / "modelica" / "pd" / f"{model_id}.mo"):
+        if mo.is_file():
+            return mo
+    return None
+
+
+def payload_is_stale(drug_dir: Path, model_id: str) -> bool:
+    """True when the model's payload exists but does not carry its current .mo's template and
+    parameter values. A payload is a COPY of them, and a .mo re-emitted without its payload left
+    the simulator, the FMI download and the consistency check on the old values (amifampridine
+    Thakkar_2017: dose 40 mg, not the model's 5 mg; 16 PD sweeps). Values, not a file hash: the
+    .mo's Documentation is rewritten by other steps (the drug-about block) without changing the
+    model. False without either file."""
+    jf = drug_dir / "models" / "fmu_params" / f"{model_id}_params.json"
+    mo = payload_source(drug_dir, model_id)
+    if mo is None or not jf.is_file():
+        return False
+    try:
+        payload = json.loads(jf.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    if payload.get("template") != model_template(mo):
+        return True
+    want, have = model_parameters(mo) or {}, payload.get("parameters") or {}
+    if set(want) != set(have):
+        return True
+    for k, v in want.items():
+        h = have[k]
+        if isinstance(v, (int, float)) and isinstance(h, (int, float)):
+            if abs(float(v) - float(h)) > 1e-12 * max(abs(float(v)), abs(float(h)), 1e-300):
+                return True
+        elif v != h:
+            return True
+    return False
+
+
 def _prune_stale_payloads(drug_dir: Path, live: set[str]) -> int:
     """Remove the payload (and its driver) of a model that no longer gets one: the model was
     rebuilt on a template without a shared FMU, or is gone. Left in place, the old file kept

@@ -2913,6 +2913,8 @@ def engineer_agent_create(
 
     pk_records = check_pk_params(drug)
     if pk_records is None:
+        if pd_ids and not out_dir:
+            _write_payloads(drug)
         # Nothing build-able — but this drug may still be CARRYING models from when it was.
         # mirtazapine's Yan_2026 is now rejected by validate, and returning here left its .mo,
         # its exports and five downloadable bundles in place: a model on offer for a record the
@@ -2932,6 +2934,12 @@ def engineer_agent_create(
         simulate=simulate, force=force,
         allow_defaulted_core=allow_defaulted_core, prune=prune,
     )
+    # The simulator payloads (and the PGx models write_param_payload renders) are copies of the
+    # .mo files just written, so they are rewritten here, with them. They used to come only from
+    # a separate `export.fmu --payloads` stage, and a run without it (a re-emission of a group
+    # on 2026-11-20/24) left 16 PD and 2 PK payloads on the previous model's values.
+    if not out_dir:
+        _write_payloads(drug)
 
     # MATLAB / SBML / CellML exports run alongside Modelica (deterministic, no OpenModelica
     # needed); failures are isolated and never fail the Modelica pipeline. They are handed the
@@ -3025,6 +3033,18 @@ def engineer_agent_create(
     if graph:
         _sync_graph(drug)
     return result
+
+
+def _write_payloads(drug: str) -> None:
+    """export.fmu.write_payloads for this drug's PK and PD models; isolated like the exports."""
+    try:
+        from pharmacolib.export.fmu import write_payloads
+        d = paths.find_drug_dir(drug)
+        if d is not None:
+            st = write_payloads(paths.entity_name(d), d)
+            print(f"[engineer_agent] payloads for {drug!r}: {st}")
+    except Exception as e:
+        print(f"[engineer_agent] payload write failed for {drug!r}: {e}")
 
 
 def _sync_graph(drug: str) -> None:
