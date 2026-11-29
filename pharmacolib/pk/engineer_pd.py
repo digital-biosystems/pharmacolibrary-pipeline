@@ -213,6 +213,39 @@ def to_si(value, unit: str, *, slope: bool = False) -> dict:
 
 # ── PD2 — the binding ─────────────────────────────────────────────────────────────────────
 
+# A potency on a log scale: "log M" (log10 of the molar concentration, −9.4 = 0.40 nM) or
+# "−log M" / "pEC50" (its negative). Read as is, the EC50 was negative and the sweep's stop time
+# (10×EC50) with it: AngiotensinII Baan_1997 (−9.4 log M) and Amlodipine Bai_2010 (−8.17,
+# −6.98, −6.88 log M) had StopTime < 0 and never simulated.
+_LOG_UNIT_RE = re.compile(r"^\s*(?P<neg>[-−–]\s*)?log(?:10)?\s*[\(\[]?\s*(?P<unit>[^\)\]]*?)\s*[\)\]]?\s*$",
+                          re.IGNORECASE)
+_MOLAR_SCALE = (("M", 1.0), ("mM", 1e-3), ("µM", 1e-6), ("nM", 1e-9), ("pM", 1e-12), ("fM", 1e-15))
+
+
+def log_potency(value, unit: str | None) -> tuple[float, str] | None:
+    """(value, unit) on a linear scale for a potency reported on a log10 scale, else None.
+    Molar results are put in the largest of M … fM that keeps the number ≥ 1 (0.40 nM, not
+    4.0e-10 M), because the sweep runs one display unit of exposure per second."""
+    v = _num(value)
+    u = str(unit or "").strip()
+    if v is None or not u:
+        return None
+    if u.lower() in ("pec50", "pic50", "pkd", "pki"):
+        neg, inner = True, "M"
+    else:
+        m = _LOG_UNIT_RE.match(u)
+        if not m:
+            return None
+        neg, inner = bool(m.group("neg")), (m.group("unit") or "").strip()
+    inner = {"mol/l": "M", "mol l-1": "M", "mol·l-1": "M", "molar": "M", "": "M"}.get(inner.lower(), inner)
+    lin = 10.0 ** (-v if neg else v)
+    if inner == "M":
+        for name, scale in _MOLAR_SCALE:
+            if lin / scale >= 1.0 or name == _MOLAR_SCALE[-1][0]:
+                return lin / scale, name
+    return lin, inner
+
+
 def known_compounds(drug: str, drug_dir: Path | None = None) -> set[str]:
     """Normalised names a driver may legitimately carry for *drug*: the manifest's generic
     name, synonyms and brands (scholarv2._drug_name_set) plus every compound the drug's own
@@ -374,6 +407,17 @@ def bind_pd_sweep(record: dict, *, drug: str | None = None) -> dict | None:
                            "display_only": True}
             flags.append("e0_from_kin_kout: no baseline row; E0 = kin/kout "
                          f"({kin:g}/{kout:g} = {e0:.4g}) — the paper's stated baseline may differ")
+    if template == "turnover" and (e0 is None or e0 == 0):
+        # An indirect-response steady state is a MULTIPLE of its baseline (E0*(1 ± Emax*frac),
+        # E0/(1 ± Emax*frac)): with E0 = 0 the response is 0 at every exposure and the library's
+        # inhibition_pct is 0/0 — 8 such sweeps never simulated (Alirocumab Nolain_2022 …). With
+        # no baseline the curve is drawn relative to it, E0 = 1.
+        if e0 is None:
+            defaulted.append("E0")
+        flags.append("e0_relative_baseline: no drug-free baseline "
+                     + ("reported" if e0 is None else "(the record's E0 is 0)")
+                     + "; E0 = 1, so the response is a fraction of the baseline")
+        e0 = 1.0
     if e0 is None:
         e0 = 0.0
         defaulted.append("E0")
@@ -422,11 +466,39 @@ def bind_pd_sweep(record: dict, *, drug: str | None = None) -> dict | None:
             or _pick(params, _EC50_IDS) or _pick(params, _IC50_IDS)
         if pot_p is None:
             return _refuse(record, "no EC50/IC50 (Q321/Q322) — nothing to sweep against")
+        lin = log_potency(pot_p.get("value"), pot_p.get("unit_verbatim"))
+        if lin is not None:
+            flags.append(f"log_potency: EC50 reported as {_num(pot_p.get('value')):g} "
+                         f"{pot_p.get('unit_verbatim')!r} (log10 scale); bound as "
+                         f"{lin[0]:.4g} {lin[1]}")
+            pot_p = {**pot_p, "value": lin[0], "unit_verbatim": lin[1]}
         ec50 = take("EC50", pot_p)
+        if ec50 is None or ec50 <= 0:
+            # Not a potency: a Hill term needs EC50 > 0. Piperaquine Wicha_2022's "EC50"
+            # (−0.355 nM) is the INTERACTION of artefenomel on piperaquine's EC50, a covariate
+            # coefficient the extraction labelled Q321; its stop time came out −3.55.
+            return _refuse(record, f"EC50/IC50 = {_num(pot_p.get('value'))!r} "
+                                   f"{pot_p.get('unit_verbatim') or ''} is not > 0 on a linear "
+                                   "scale — not a potency (an interaction or covariate term?)")
         if units["EC50"]["display_only"]:
             flags.append(f"exposure_unit_unresolved: {pot_p.get('unit_verbatim')!r} — the x "
                          f"axis is in the paper's unit, not SI")
         gamma = take("gamma", _pick(params, _GAMMA_IDS), default=1.0, unit_override="")
+        if gamma is not None and gamma < 0:
+            # A NEGATIVE Hill slope is how a curve-fitting convention (GraphPad's "Hill slope")
+            # writes a DECREASING curve. The sweep's frac = C^γ/(EC50^γ + C^γ) needs γ > 0: with
+            # γ < 0, 0^γ is infinite at exposure 0 (Alprazolam Witt_2026, Furosemide
+            # Neelands_1999 never simulated), and an Imax already bound as −Emax was then flipped
+            # a second time. The decrease is put in Emax once, γ is bound as |γ|.
+            gamma = -gamma
+            if template == "sigmoid_emax" and emax is not None and emax > 0:
+                emax = -emax
+                flags.append(f"hill_slope_sign: Hill coefficient {-gamma:g} (a decreasing curve) "
+                             f"bound as γ = {gamma:g} with the decrease in Emax (−Emax)")
+            else:
+                flags.append(f"hill_slope_sign: Hill coefficient {-gamma:g} (a decreasing curve) "
+                             f"bound as γ = {gamma:g}; the decrease is already in "
+                             + ("−Emax" if template == "sigmoid_emax" else "the turnover type"))
     else:
         sl_p = _pick(params, _SLOPE_IDS)
         if sl_p is None:
@@ -760,7 +832,8 @@ def _deviation_report(drug: str, key: str, mid: str, b: dict) -> dict:
     if b.get("defaulted"):
         devs.append({"kind": "defaulted_parameters", "detail": list(b["defaulted"]),
                      "values": {n: ("1 (plain Emax)" if n == "gamma" else
-                                    "0 (no baseline row)" if n == "E0" else "1")
+                                    ("1 (relative to the baseline)" if b.get("template") == "turnover"
+                                     else "0 (no baseline row)") if n == "E0" else "1")
                                 for n in b["defaulted"]},
                      "impact": "library convention substituted for a value the record lacks"})
     for fl in b.get("flags") or []:
