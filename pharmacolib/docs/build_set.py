@@ -570,7 +570,6 @@ def _write_atc_pages(docs_dir: Path, *, force: bool, written: list, skipped: lis
     """
     from pharmacolib.docs.ledger import atc_group_page
     from pharmacolib.docs.nav import _atc_members, read_index_store
-    from pharmacolib.pk import report_extraction as rx
     try:
         from pharmacolib.views.atc import ATC_CSV_DIR, load_atc_names
         names = load_atc_names(ATC_CSV_DIR)
@@ -598,32 +597,16 @@ def _write_atc_pages(docs_dir: Path, *, force: bool, written: list, skipped: lis
 
     # Rows are built once per DRUG and shared: a drug sits in several classes (amlodipine is
     # in four), and drug_row re-reads its artifacts each call. They are ALSO cached across
-    # builds, keyed the same way the ledger keys its own rows — newest papers/ mtime over the
-    # drugs involved — because the ledger already proved that key sound. Without this every
-    # aggregate refresh rebuilt all 3,922 rows from disk to write 0 changed pages: 5 min for
-    # a no-op, on every run of the per-drug orchestrator. A cache hit is one stat per drug.
-    from pharmacolib.docs.ledger import kb_mtime
+    # builds, PER DRUG (ledger.cached_drug_rows, shared with the ledger): one global key —
+    # newest papers/ mtime over all 3,922 drugs — threw every row away whenever any drug
+    # moved, so a refresh after a few pages rebuilt them all (>20 min). Now only the drugs
+    # whose folders moved are rebuilt; the rest cost a few stats each. The old single-key
+    # .atc_rows.json is adopted on first use, so the switch itself is not a full rebuild.
+    from pharmacolib.docs.ledger import cached_drug_rows
     all_slugs = sorted({s for ss in by_l3.values() for s in ss})
-    stamp = kb_mtime(all_slugs)
-    cache_path = docs_dir / ".atc_rows.json"
-    row_cache: dict = {}
-    if not force and cache_path.is_file():
-        try:
-            blob = json.loads(cache_path.read_text(encoding="utf-8"))
-            if blob.get("kb_mtime") == stamp and isinstance(blob.get("rows"), dict):
-                row_cache = blob["rows"]
-        except Exception:
-            row_cache = {}
-    cache_hit = bool(row_cache)
-    if not cache_hit:
-        for slug in all_slugs:
-            try:
-                row_cache[slug] = rx.drug_row(slug)
-            except Exception:
-                row_cache[slug] = None
-        cache_path.write_text(json.dumps({"kb_mtime": stamp, "rows": row_cache},
-                                         indent=1, sort_keys=True, default=str),
-                              encoding="utf-8")
+    row_cache, n_built = cached_drug_rows(all_slugs, docs_dir, force=force,
+                                          legacy=docs_dir / ".atc_rows.json")
+    cache_hit = n_built == 0
 
     out_dir = docs_dir / "atc"
     n = 0
@@ -652,8 +635,8 @@ def _write_atc_pages(docs_dir: Path, *, force: bool, written: list, skipped: lis
               for code, label, k in index if code[0] == l1]
         L.append("")
     _write(out_dir / "README.md", "\n".join(L), force=force, written=written, skipped=skipped)
-    print(f"{_ts()} docs_set: {n} ATC class page(s), {len(row_cache)} drug row(s) "
-          f"{'from cache' if cache_hit else 'built'}")
+    print(f"{_ts()} docs_set: {n} ATC class page(s), {len(row_cache)} drug row(s), "
+          f"{n_built} rebuilt" + (" (all from cache)" if cache_hit else ""))
     return n
 
 

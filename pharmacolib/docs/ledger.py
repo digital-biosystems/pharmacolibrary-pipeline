@@ -69,6 +69,100 @@ def kb_mtime(names: list[str]) -> float:
     return newest
 
 
+# ── per-drug row cache ───────────────────────────────────────────────────────
+#
+# The ledger and the ATC class pages both used ONE key for all their rows: the newest papers/
+# mtime over every drug involved. A single drug moving — one docs or scholar run — therefore
+# threw every row away, and an aggregate refresh after rendering 51 combination pages spent
+# >20 min rebuilding all 3,922 ATC rows (KB on a synced folder) to change a handful of them.
+# Rows are now cached per drug, each keyed by that drug's OWN folder mtimes, so a refresh
+# rebuilds only the drugs that moved and costs a few stats for the rest.
+ROW_CACHE_NAME = ".drug_rows.json"
+# The folders drug_row reads (papers/, extracted/, the models it counts, the drug folder for
+# its root files). A directory mtime moves when an entry is created, removed or replaced —
+# what the pipeline's writers do — so this key is strictly finer than the old global one.
+_ROW_STAMP_DIRS = ("", "papers", "extracted", "models")
+
+
+def drug_stamp(name: str) -> list[float] | None:
+    """The per-drug cache key: mtimes of the folders drug_row reads (0 for a missing one),
+    or None when the drug does not resolve."""
+    d = rx._drug_dir(name)
+    if d is None:
+        return None
+    out = []
+    for sub in _ROW_STAMP_DIRS:
+        p = d / sub if sub else d
+        try:
+            out.append(p.stat().st_mtime)
+        except OSError:
+            out.append(0.0)
+    return out
+
+
+def _seed_from_global(cache: dict, legacy: Path, names: list[str]) -> int:
+    """Adopt rows from an old single-key cache ({"kb_mtime", "rows": {name: row}}, the former
+    .atc_rows.json). Its stamp was the newest papers/ mtime when it was written, so a row is
+    still valid for every drug whose papers/ has not moved past it. Returns rows adopted."""
+    try:
+        blob = json.loads(legacy.read_text(encoding="utf-8"))
+        old_stamp, old_rows = float(blob["kb_mtime"]), blob["rows"]
+    except Exception:
+        return 0
+    if not isinstance(old_rows, dict):
+        return 0
+    n = 0
+    for name in names:
+        if name in cache.get("rows", {}) or name not in old_rows:
+            continue
+        st = drug_stamp(name)
+        if st is None or st[1] > old_stamp:          # papers/ moved since the old cache
+            continue
+        cache.setdefault("rows", {})[name] = {"stamp": st, "row": old_rows[name]}
+        n += 1
+    return n
+
+
+def cached_drug_rows(names, docs_dir: Path, *, force: bool = False,
+                     rebuild: set | None = None, legacy: Path | None = None) -> tuple[dict, int]:
+    """({name: drug_row(name) or None}, number rebuilt) through the per-drug cache in
+    docs/.drug_rows.json. A row is rebuilt when its drug's stamp moved, when *force*, when the
+    name is in *rebuild* (a drug of a run still in flight), or when the cache predates
+    CACHE_SCHEMA. *legacy* names an old single-key cache to adopt rows from on first use."""
+    names = sorted(set(names))
+    path = Path(docs_dir) / ROW_CACHE_NAME
+    cache: dict = {"schema": CACHE_SCHEMA, "rows": {}}
+    if not force and path.is_file():
+        try:
+            blob = json.loads(path.read_text(encoding="utf-8"))
+            if blob.get("schema") == CACHE_SCHEMA and isinstance(blob.get("rows"), dict):
+                cache = blob
+        except Exception:
+            pass
+    if not force and legacy is not None and legacy.is_file():
+        _seed_from_global(cache, legacy, names)
+    rows, built, rebuild = {}, 0, rebuild or set()
+    for name in names:
+        st = drug_stamp(name)
+        hit = cache["rows"].get(name)
+        if hit is not None and hit.get("stamp") == st and name not in rebuild:
+            rows[name] = hit.get("row")
+            continue
+        try:
+            row = rx.drug_row(name)
+        except Exception:
+            row = None
+        cache["rows"][name] = {"stamp": st, "row": row}
+        rows[name] = row
+        built += 1
+    if built or not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cache, sort_keys=True, default=str), encoding="utf-8")
+        tmp.replace(path)
+    return rows, built
+
+
 def group_labels(*, log_dir: str = "logs") -> list[str]:
     """Run groups to show: every label that has ever been STARTED and is not a curated panel.
 
@@ -203,10 +297,12 @@ def collect(docs_dir: Path, *, refresh: bool = False) -> dict:
     wstamp = wanted_stamp()
     live = any(v.get("status") == run_state.RUNNING for v in runs.values())
     cache = docs_dir / CACHE_NAME
-    if not refresh and not live and cache.is_file():
+    old_runs: dict = {}
+    if not refresh and cache.is_file():
         try:
             blob = json.loads(cache.read_text(encoding="utf-8"))
-            if blob.get("schema") == CACHE_SCHEMA and blob.get("kb_mtime") == stamp \
+            old_runs = blob.get("runs") or {}
+            if not live and blob.get("schema") == CACHE_SCHEMA and blob.get("kb_mtime") == stamp \
                     and blob.get("run_mtime") == rstamp \
                     and tuple(blob.get("wanted_stamp") or ()) == wstamp and blob.get("rows"):
                 blob["rows"] = apply_tally(blob["rows"], docs_dir)
@@ -214,9 +310,16 @@ def collect(docs_dir: Path, *, refresh: bool = False) -> dict:
         except Exception:
             pass
 
+    # A miss no longer rebuilds every row: each drug's row comes from the per-drug cache and is
+    # rebuilt only when its own folders moved — or when its run group is in flight, or changed
+    # state since the cached ledger (the reasons the whole cache used to be bypassed).
+    rebuild = {n for lb, ns in panel_names.items()
+               if (runs.get(lb) or {}).get("status") == run_state.RUNNING
+               or (runs.get(lb) != old_runs.get(lb)) for n in ns}
+    by_name, _ = cached_drug_rows(names, docs_dir, force=refresh, rebuild=rebuild)
     rows = []
     for panel, ns in panel_names.items():
-        prs = [r for r in (rx.drug_row(n) for n in ns) if r]
+        prs = [dict(r) for r in (by_name.get(n) for n in ns) if r]
         for r in prs:
             r["panel"] = panel
         if prs:
