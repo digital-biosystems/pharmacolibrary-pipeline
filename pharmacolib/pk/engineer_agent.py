@@ -2514,8 +2514,17 @@ def _refresh_deviation_report(artifacts: ModelArtifacts, dev_path: Path) -> None
     import json as _json
     try:
         artifacts.deviation = deviation_report(artifacts, artifacts.defaulted)
-        new = _json.dumps(artifacts.deviation, indent=2, ensure_ascii=False)
         old = dev_path.read_text(encoding="utf-8") if dev_path.exists() else ""
+        # An unchanged quarantined model keeps the engineer's reason for refusing it: the
+        # report is re-derived from the record, which does not carry the refusal.
+        if dev_path.parent.name == "_needs_review" and old:
+            try:
+                kept = [d for d in _json.loads(old).get("deviations", [])
+                        if d.get("kind") == "not_a_result"]
+            except ValueError:
+                kept = []
+            artifacts.deviation.setdefault("deviations", []).extend(kept)
+        new = _json.dumps(artifacts.deviation, indent=2, ensure_ascii=False)
         if new != old:
             dev_path.write_text(new, encoding="utf-8")
             print(f"[engineer_agent]   refreshed {dev_path.name}")

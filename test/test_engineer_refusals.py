@@ -47,3 +47,34 @@ def test_reviewer_quotes_the_engineer_refusal():
                                        refusal="negative parameter value(s): F=-0.55")
     assert st == "model_quarantined" and route == "scholar"
     assert blocking == ["model_quarantined: negative parameter value(s): F=-0.55"]
+
+
+def test_curator_queue_lists_engineer_refusals_first():
+    from pharmacolib.docs import build_set
+    entries = {"x": {"slug": "x", "name": "X", "details": [
+        {"model_id": "X_A2020_reference", "label": "A_2020 · reference", "status": "Needs review",
+         "internal": "model_quarantined", "xc": "disputed",
+         "refused": "negative parameter value(s): F=-0.55"},
+        {"model_id": "X_B2021_reference", "label": "B_2021 · reference", "status": "Needs review",
+         "internal": "needs_review", "xc": "unchecked", "refused": ""}]}}
+    pages = build_set.review_pages(entries)
+    assert "| Refused by engineer | 1 |" in pages["review/README.md"]
+    assert "negative parameter value(s): F=-0.55" in pages["review/refused.md"]
+    assert "X_A2020_reference" not in pages.get("review/disputed.md", "")   # listed once
+
+
+def test_engineer_refusal_reads_the_quarantined_report(tmp_path, monkeypatch):
+    import json
+    from pharmacolib import paths
+    from pharmacolib.docs import build
+    q = tmp_path / "models" / "modelica" / "_needs_review"
+    q.mkdir(parents=True)
+    (q / "X_A_ref.deviation.json").write_text(json.dumps({"deviations": [
+        {"kind": "not_a_result", "detail": "peripheral parameter(s) ... default: Vdp"}]}))
+    (q / "X_B_ref.deviation.json").write_text(json.dumps({"deviations": [
+        {"kind": "defaulted_parameters", "detail": ["Cl"],
+         "provenance": {"Cl": {"class": "missing_core"}}}]}))
+    monkeypatch.setattr(paths, "find_drug_dir", lambda s: tmp_path)
+    assert build.engineer_refusal("x", "X_A_ref").endswith("default: Vdp")
+    assert build.engineer_refusal("x", "X_B_ref") == "core parameter(s) left to base-class default: Cl"
+    assert build.engineer_refusal("x", "X_C_ref") == ""          # not quarantined

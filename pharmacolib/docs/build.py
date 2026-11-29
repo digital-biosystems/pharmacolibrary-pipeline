@@ -4807,6 +4807,40 @@ def record_statuses(a: Artifacts, recs: list[dict]) -> dict:
     }
 
 
+def engineer_refusal(slug: str, model_id: str | None) -> str:
+    """Why the engineer refused to ship *model_id* ('' when it did not).
+
+    A refused model sits in models/modelica/_needs_review/ with its deviation report. The
+    reason is the report's `not_a_result` entry (engineer_agent writes it: defaulted core or
+    peripheral parameters, a negative rate); a model quarantined before that entry existed
+    is described from its defaulted core parameters."""
+    if not model_id:
+        return ""
+    from pharmacolib import paths as _p
+    try:
+        d = _p.find_drug_dir(_slug(slug))
+    except Exception:                                                  # noqa: BLE001
+        return ""
+    if d is None:
+        return ""
+    mdir = d / "models" / "modelica"
+    dev = mdir / "_needs_review" / f"{model_id}.deviation.json"
+    if (mdir / f"{model_id}.mo").is_file() or not dev.is_file():
+        return ""
+    try:
+        devs = json.loads(dev.read_text(encoding="utf-8")).get("deviations") or []
+    except (OSError, ValueError):
+        devs = []
+    for x in devs:
+        if x.get("kind") == "not_a_result" and x.get("detail"):
+            return str(x["detail"])
+    core = [n for x in devs if x.get("kind") == "defaulted_parameters"
+            for n, pv in (x.get("provenance") or {}).items()
+            if isinstance(pv, dict) and pv.get("class") == "missing_core"]
+    return ("core parameter(s) left to base-class default: " + ", ".join(core)) if core \
+        else "held back by the engineer"
+
+
 def model_stats_entry(a: Artifacts, recs: list[dict], slug: str = "") -> dict:
     """The index entry's model fields: verdicts per domain, generated model files and the
     replication outcome of each popPK record (ledger.model_stats sums them for the tiles). Also
@@ -4871,6 +4905,8 @@ def _drug_marker_entry(a: Artifacts, slug: str, recs: list[dict]) -> dict:
                      "status": _vocab.term(r["effective_status"]),
                      "internal": str(r["effective_status"] or ""),
                      "stale": bool(r["stale"]),
+                     # the engineer built this record's model and refused to ship it
+                     "refused": engineer_refusal(slug, r["model_id"]),
                      "xc": _xc_combined(_xc_entry(getattr(a, "xcheck", None),
                                                   r.get("key") or r["stem"]))
                      .get("verdict", "unchecked")}
