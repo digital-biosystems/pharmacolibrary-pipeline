@@ -118,6 +118,9 @@ def find_mo(d: Path, mid: str) -> Path | None:
     return None
 
 
+_MODEL_ID_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
 def targets(args) -> list[dict]:
     out = []
     for d in entity_dirs(args.drug, args.toxins, args.source):
@@ -127,6 +130,11 @@ def targets(args) -> list[dict]:
             except (OSError, ValueError):
                 continue
             mid = p.get("model_id") or pj.name[:-len("_params.json")]
+            if not _MODEL_ID_RE.fullmatch(mid):
+                # an ownCloud "(conflicted copy …)" file: not a Modelica name, and its loadFile
+                # parse error ("Missing token: EQUALS") failed every model in its OMC batch
+                print(f"[targets] skipped {d.name}/{pj.name}: not a model identifier")
+                continue
             if args.template and p.get("template") not in args.template:
                 continue
             if args.model and not any(re.search(m, mid) for m in args.model):

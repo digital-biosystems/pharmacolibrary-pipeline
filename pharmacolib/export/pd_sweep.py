@@ -306,7 +306,9 @@ def export_drug(drug: str, *, sbml: bool = True, cellml: bool = True, matlab: bo
         u = j.get("units") or {}
         xunit = (u.get("exposure") or {}).get("display_unit") or "SI"
         yunit = (j.get("response") or {}).get("unit") or ""
-        fmt = dict(name=mid, stop=e["stop_time"], xunit=xunit, yunit=yunit, per_s=p["exposure_per_s"],
+        # the Python runners put the units in "…" literals
+        fmt = dict(name=mid, stop=e["stop_time"], xunit=xunit.replace('"', '\\"'),
+                   yunit=yunit.replace('"', '\\"'), per_s=p["exposure_per_s"],
                    E0=p["E0"], Emax=p["Emax"], EC50=p["EC50"], gamma=p["gamma"], slope=p["slope"])
         if sbml:
             try:
@@ -327,8 +329,12 @@ def export_drug(drug: str, *, sbml: bool = True, cellml: bool = True, matlab: bo
             try:
                 put(d / "models" / "matlab" / "ode" / f"{mid}_params.m",
                     _PARAMS_M.format(note=_note(e).replace("\n", " "), form=j["ss_form"], **fmt))
+                # a quote in a unit ("pmol mg-' protein", Salbutamol Ellis_1995) ended the
+                # MATLAB string literal: the script did not parse
+                fmt_m = {**fmt, "xunit": xunit.replace("'", "''"),
+                         "yunit": yunit.replace("'", "''")}
                 put(d / "models" / "matlab" / "ode" / f"run_{mid}.m",
-                    _RUN_M.format(expr_m=_expr_matlab(j["ss_form"]), **fmt))
+                    _RUN_M.format(expr_m=_expr_matlab(j["ss_form"]), **fmt_m))
                 st["matlab"] += 1
             except Exception as ex:
                 print(f"[pd_sweep] {mid}: MATLAB failed: {ex}")

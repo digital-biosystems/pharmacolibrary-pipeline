@@ -26,3 +26,18 @@ def test_output_points_resolve_a_fast_iv_curve():
 
 def test_simulate_pk_applies_tlag():
     assert "p.Tlag" in matlab._SIMULATE_PK_M and "tspan < tlag" in matlab._SIMULATE_PK_M
+
+
+def test_matlab_abstol_scales_with_the_dose():
+    # a fixed AbsTol of 1e-12 mg failed Octave's ode15s (IDA) at t = 0 for every model
+    for t in (matlab._SIMULATE_PK_M, matlab._SIMULATE_NETWORK_M):
+        assert "'AbsTol', 1e-10 * max(p.dose, realmin)" in t and "'AbsTol', 1e-12" not in t
+        # ...and its first step under the fastest time constant (an IV dose into a stiff model)
+        assert "'InitialStep', 1e-6 / kmax" in t
+
+
+def test_sbml_abstol_scales_with_the_dose():
+    # CVODE's fixed 1e-12 stalled at the Tlag switch for an 87.5 g dose (Triheptanoin Lee_2022)
+    from pharmacolib.export import sbml
+    for t in (sbml._RUNNER_PY, sbml._RUNNER_NETWORK_PY):
+        assert "absolute_tolerance = 1e-10 * dose if dose > 0 else 1e-12" in t

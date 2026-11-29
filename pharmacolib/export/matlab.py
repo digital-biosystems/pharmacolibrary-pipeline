@@ -400,8 +400,17 @@ function out = simulate_pk(p, tspan)
   % No 'NonNegative' mask: it makes Octave's ode15s (IDA) fail at t=0; the linear PK
   % ODEs stay non-negative anyway. ode15s handles stiff (multi-compartment) cases;
   % fall back to ode45 if ode15s is unavailable/unhappy (portable MATLAB + Octave).
-  % Tolerances as simulate_network.m: AbsTol 1e-6 mg/L was loose for low concentrations.
-  opts = odeset('RelTol', 1e-8, 'AbsTol', 1e-12);
+  % RelTol 1e-8 and AbsTol a 1e-10 share of the dose (as simulate_network.m). A fixed AbsTol of
+  % 1e-12 mg made Octave's ode15s (IDA) fail at t = 0 for every model, so each run fell back
+  % to ode45, which crawls on a stiff one (a Q of 3.6e6 L/h ran > 30 min); 1e-6 mg/L was
+  % loose for low concentrations.
+  % InitialStep: an IV dose into a stiff model (a Q of 3.6e6 L/h, the library default when the
+  % paper gives none) made Octave's ode15s (IDA) fail its first step at any tolerance.
+  % 1e-6 of the fastest time constant (it must sit well under it: 1e-9 h passed and 7.2e-9 h
+  % failed for Flumequine Mevius_1990, whose Q/Vp is 5.7e4 1/h).
+  kmax = max([p.CL / p.Vc, p.Q(:).' ./ p.Vc, p.Q(:).' ./ p.Vp(:).', p.ka, 1e-12]);
+  opts = odeset('RelTol', 1e-8, 'AbsTol', 1e-10 * max(p.dose, realmin), ...
+                'InitialStep', 1e-6 / kmax);
   odef = @(t,A) pk_rhs(t, A, p);
   % Lag time: nothing is absorbed before Tlag, so the dose is given AT Tlag and the samples
   % before it are zero (the Modelica template doses at adminTime + Tlag; this script used to
@@ -411,6 +420,11 @@ function out = simulate_pk(p, tspan)
   tspan = tspan(:);
   pre = tspan(tspan < tlag);
   post = tspan(tspan >= tlag);
+  if isempty(post)              % the lag outlasts the horizon: nothing absorbed yet
+    out.t = tspan; out.C = zeros(numel(tspan), 1);
+    out.Cmax = 0; out.Tmax = tspan(1); out.AUC = 0;
+    return
+  end
   ts = unique([tlag; post]);
   if numel(ts) == 1, ts = [tlag; tlag]; end
   if numel(ts) == 2, ts = linspace(ts(1), ts(2), 3).'; end   % 2 points = solver's own steps
@@ -462,7 +476,10 @@ function out = simulate_network(p, tspan)
   % integrate piecewise between the dose pulse's edges, so no solver can step across it
   t1 = p.dose_start; t2 = p.dose_start + p.dose_duration;
   edges = unique([tspan(1), min(max([t1, t2], tspan(1)), tspan(end)), tspan(end)]);
-  opts = odeset('RelTol', 1e-8, 'AbsTol', 1e-12);
+  % AbsTol a 1e-10 share of the dose: a fixed 1e-12 mg failed Octave's ode15s (IDA) at t = 0
+  kmax = max([abs(diag(p.K)).', p.ka * double(p.depot), 1e-12]);   % InitialStep: see simulate_pk.m
+  opts = odeset('RelTol', 1e-8, 'AbsTol', 1e-10 * max(p.dose, realmin), ...
+                'InitialStep', 1e-6 / kmax);
   t = []; Y = [];
   for s = 1:numel(edges) - 1
     a = edges(s); b = edges(s + 1);
@@ -493,7 +510,7 @@ _RUN_NETWORK_M = """\
 % Interactive display (keep the window open):  octave --persist run_{name}.m
 here = fileparts(mfilename('fullpath'));
 p = {func}();
-out = simulate_network(p, 0:0.05:{tstop});
+out = simulate_network(p, linspace(0, {tstop}, {npts}));   % SBML/CellML: 2001 points, at most 0.05 h apart
 
 fig = figure; semilogy(out.t, max(out.C, 1e-12), 'LineWidth', 1.5); grid on;
 legend(p.out_labels, 'Location', 'northeast');
@@ -709,7 +726,10 @@ def export_drug(drug: str, *, out_root: Path | None = None,
                     network_params_m(func, drug, net, source=f"{stem} / {population}"),
                     encoding="utf-8")
                 (ode_dir / f"run_{name}.m").write_text(_RUN_NETWORK_M.format(**runner_words(net),
-                    func=func, tstop=rec_tstop, drug=drug, source=stem, name=name),
+                    func=func, tstop=rec_tstop, drug=drug, source=stem, name=name,
+                    # a 0.05 h (180 s) grid clipped a short infusion's peak: Midazolam Xie_2025
+                    # Cmax −2.3 %, Doxorubicin PérezBlanco_2016 −10 % ("sampling" FAILs)
+                    npts=max(2001, int(round(rec_tstop / 0.05)) + 1)),
                     encoding="utf-8")
             if do_sb:                   # an earlier parent-only SimBiology export is wrong now
                 for f in (sb_dir / f"{func}.m", sb_dir / f"run_{name}.m"):

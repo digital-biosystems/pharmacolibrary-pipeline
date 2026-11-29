@@ -229,6 +229,11 @@ import tellurium as te
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "{name}")
 
 r = te.loadSBMLModel(BASE + ".sbml")
+# absolute tolerance a 1e-10 share of the dose (as the MATLAB scripts): CVODE's fixed 1e-12
+# stalled at the Tlag switch for a gram dose (CV_TOO_MUCH_WORK, Triheptanoin Lee_2022)
+dose = float(sum(r.model.getFloatingSpeciesInitAmounts()))    # 0 when dosed by an infusion
+r.integrator.relative_tolerance = 1e-8
+r.integrator.absolute_tolerance = 1e-10 * dose if dose > 0 else 1e-12
 res = r.simulate(0, {tstop}, {npts}, ["time", "Cc"])   # Cc = central concentration [mg/L]
 t = [float(x) for x in res[:, 0]]
 Cc = [float(x) for x in res[:, 1]]
@@ -267,8 +272,10 @@ import tellurium as te
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "{name}")
 OUT = {outs!r}                        # output -> molecule
 r = te.loadSBMLModel(BASE + ".sbml")
+dose = float(sum(r.model.getFloatingSpeciesInitAmounts()))    # 0 when dosed by an infusion
 r.integrator.relative_tolerance = 1e-8
-r.integrator.absolute_tolerance = 1e-12
+# a fixed 1e-12 stalled CVODE for gram doses: a 1e-10 share of the dose (see the PK runner)
+r.integrator.absolute_tolerance = 1e-10 * dose if dose > 0 else 1e-12
 res = r.simulate(0, {tstop}, 2001, ["time"] + list(OUT))
 t = [float(x) for x in res[:, 0]]
 cols = {{o: [float(x) for x in res[:, i + 1]] for i, o in enumerate(OUT)}}
