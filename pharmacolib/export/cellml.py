@@ -573,7 +573,7 @@ def export_drug(drug: str, *, out_root: Path | None = None, tstop: float = 24.0,
             continue
         p = pk_params_canonical(rec, drug=drug, stem=stem, population=population, weight=weight)
         if p is None:
-            print(f"[cellml] skip {uid} — no usable Vc/CL")
+            print(f"[cellml] skip {uid} — no usable Vc/CL, or the engineer refused the model")
             stats["skipped"] += 1
             continue
         name = _model_name(drug, stem, population)

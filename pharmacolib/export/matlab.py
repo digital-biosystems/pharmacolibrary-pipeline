@@ -248,6 +248,8 @@ def pk_params_canonical(record: dict, *, drug: str, stem: str, population: str,
         p = pk_params_from_mo(mo, base)
         if p is not None:
             return p
+    elif mo is not None and (mo.parent / "_needs_review" / mo.name).is_file():
+        return None        # the engineer refused this record: no format ships it
     return base
 
 
@@ -739,7 +741,7 @@ def export_drug(drug: str, *, out_root: Path | None = None,
             continue
         p = pk_params_canonical(rec, drug=drug, stem=stem, population=population, weight=weight)
         if p is None:
-            print(f"[matlab] skip {uid} — no usable Vc/CL")
+            print(f"[matlab] skip {uid} — no usable Vc/CL, or the engineer refused the model")
             stats["skipped"] += 1
             continue
         name = _model_name(drug, stem, population)

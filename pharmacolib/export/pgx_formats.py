@@ -420,8 +420,11 @@ def export_drug(drug: str, *, records: dict | None = None, tstop: float = 24.0) 
             )
             for key, sub, src, run, dest, out_name, merge, runner in jobs:
                 emitted = "matlab" if key.startswith("matlab") else key
+                stale_files = (dest / out_name, dest / f"run_{name}{Path(run).suffix}")
                 if str(res.get(emitted, "")).startswith("refused"):
                     res[key] = res[emitted]
+                    for stale in stale_files:     # an earlier run's merge is not this model
+                        stale.unlink(missing_ok=True)
                     continue
                 parts = {ph: tmp / emitted / ph / Path(sub).relative_to(emitted) / src
                          if sub != emitted else tmp / emitted / ph / src for ph in variants}
@@ -436,6 +439,10 @@ def export_drug(drug: str, *, records: dict | None = None, tstop: float = 24.0) 
                                       base, name, split["gene"])
                 except MergeError as e:
                     res[key] = f"refused: {e}"
+                    # Atomoxetine Tobin_2026: refused once its phenotypes stopped differing, the
+                    # 14 Nov merge stayed and was checked and bundled as current output
+                    for stale in stale_files:
+                        stale.unlink(missing_ok=True)
                     continue
                 w = _write(dest / out_name, merged)
                 w |= _write(dest / f"run_{name}{Path(run).suffix}", run_text)

@@ -1288,7 +1288,7 @@ def replicated(checks: list[dict]) -> bool:
 
 def decide(checks: list[dict], scores: dict, record: dict, *,
            has_model: bool = True, has_sim: bool = True, quarantined: bool = False,
-           defaulted: list | None = None) -> tuple[str, list[str], str, list[str]]:
+           defaulted: list | None = None, refusal: str = "") -> tuple[str, list[str], str, list[str]]:
     """-> (final_status, blocking_reasons, route_to, advisory_reasons).
 
     Two statuses here are about PIPELINE STATE, not quality: a record whose model was never
@@ -1334,6 +1334,8 @@ def decide(checks: list[dict], scores: dict, record: dict, *,
     # Checked before the construction faults: a quarantined .mo is not a result, so its
     # faults are not a verdict on the engineer.
     if quarantined:
+        if refusal:
+            return "model_quarantined", [f"model_quarantined: {refusal}"], "scholar", advisory
         why = ", ".join(str(d) for d in (defaulted or [])) or "core parameters"
         return ("model_quarantined",
                 [f"model_quarantined: {why} left at base-class defaults"], "scholar", advisory)
@@ -1776,14 +1778,16 @@ def _review_one(drug, stem, scenario, record, scholar_val, crosscheck, locate_ma
     checks.append(dev_check)
     checks += check_cross_check(record)
 
-    defaulted = []
+    defaulted, refusal = [], ""
     for d in (deviation or {}).get("deviations", []):
         if d.get("kind") == "defaulted_parameters":
             defaulted = list(d.get("detail") or [])
+        elif d.get("kind") == "not_a_result":          # the engineer's own reason for refusing
+            refusal = str(d.get("detail") or "")
     scores = score(record, scholar_val, crosscheck, checks, defaulted)
     final_status, blocking, route_to, advisory = decide(
         checks, scores, record, has_model=bool(mo_text), has_sim=bool(metrics),
-        quarantined=quarantined, defaulted=defaulted)
+        quarantined=quarantined, defaulted=defaulted, refusal=refusal)
     narrative = _narrative(record, checks, scores, final_status, route_to, backend_fn)
     guidance = _guidance(record, checks, scores, final_status, route_to,
                          blocking, advisory, text_backend_fn, drug=drug, names=drug_names,

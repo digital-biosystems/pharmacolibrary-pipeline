@@ -572,7 +572,11 @@ _VP_IDS = {"Q64", "Q82"}
 _VSS_IDS = {"Q65"}     # Vss: the distribution volume of last resort (S20) — a record with CL and
                        # Vss but no Vc/V builds as 1C (deviation `vss_as_v`: terminal phase and
                        # AUC exact, early distribution not). A reported Vc always wins.
-_Q_IDS  = {"Q30", "Q99", "Q69", "Q80"}
+# Q3 / Q3/F (ontology Q308 / Q309): the second peripheral's clearance. Unread, a 3C record with
+# Q, V2, Q3 and V3 (Cefiderocol Bilal_2021, Cannabidiol Eichler_2023, 5-FU Deyme_2019) took the
+# library's k13 = k31 = 1 m3/s, i.e. an instantly equilibrated third compartment.
+_Q3_IDS = {"Q308", "Q309"}
+_Q_IDS  = {"Q30", "Q99", "Q69", "Q80"} | _Q3_IDS
 _KA_IDS = {"Q49"}
 _TLAG_IDS = {"Q83"}
 _FM_IDS = {"Q45"}
@@ -948,7 +952,9 @@ def _all_by_ids(params: list[dict], ids: set, compound: str | None = None) -> li
     to pair intercompartmental clearances with peripheral volumes for 2C/3C."""
     out = [p for p in params if p.get("parameter_id") in ids
            and (compound is None or p.get("compound") == compound)]
-    return out or [p for p in params if p.get("parameter_id") in ids]
+    out = out or [p for p in params if p.get("parameter_id") in ids]
+    # Q3 pairs with the SECOND peripheral volume whatever its row order
+    return sorted(out, key=lambda p: p.get("parameter_id") in _Q3_IDS)
 
 
 def _si_or_default(param: dict | None, default_si, defaulted: list, name: str):
@@ -2698,6 +2704,45 @@ def _core_defaults(defaulted: list[str]) -> list[str]:
     return out
 
 
+# A 2C/3C model's peripheral parameters are its pharmacokinetics too. Defaulted, the library's
+# k12 = k21 = 1 m3/s (3.6e6 L/h) equilibrates instantly and Vdp = 0.9 L/kg invents a volume the
+# paper never gave: Flumequine Mevius_1990 (no Q, no Vp) then peaks at dose/Vc in the first
+# second and 45 % higher than in the model's own distribution, and Carteolol Ishizaki_1983 114 %.
+_PERIPHERAL_DEFAULT_NAMES = {"k12", "k21", "k13", "k31", "vdp", "vdp2"}
+_MAMMILLARY_TEMPLATE_RE = re.compile(r"Models\.PK_[23]C(?:_enteral)?\s*\(")
+
+# Parameters that are a rate, a volume, a fraction or a delay: a negative value is not a
+# pharmacokinetic model. Ixazomib Gupta_2017 bound F = -0.55, ka = -1.09 1/h, Tlag = -1.52 h
+# (covariate shifts read as estimates) and every format simulated a curve of zeros.
+_NONNEGATIVE_NAMES = {"F", "ka", "Tlag", "Cl", "Vd", "VdPerKg", "Vdp", "VdpPerKg", "Vdp2",
+                      "Vdp2PerKg", "k12", "k21", "k13", "k31", "adminMass", "adminDuration"}
+
+
+def _quarantined(art) -> bool:
+    """The engineer built this record's model and refused to ship it (_needs_review/)."""
+    p = getattr(art, "modelica_path", None)
+    return bool(p) and Path(p).parent.name == "_needs_review"
+
+
+def _peripheral_defaults(defaulted: list[str], mo_text: str) -> list[str]:
+    """Defaulted peripheral parameters of a PK_2C/PK_3C[_enteral] model ([] otherwise)."""
+    if not _MAMMILLARY_TEMPLATE_RE.search(mo_text or ""):
+        return []
+    return [n for n in defaulted or []
+            if "[" not in str(n) and str(n).strip().lower() in _PERIPHERAL_DEFAULT_NAMES]
+
+
+def _negative_parameters(mo_path: Path) -> list[str]:
+    """'name=value' for each rate / volume / fraction / delay the model binds below zero."""
+    try:
+        from pharmacolib.export.fmu import model_parameters
+        params = model_parameters(mo_path) or {}
+    except Exception:                                                  # noqa: BLE001
+        return []
+    return [f"{k}={v:.4g}" for k, v in params.items()
+            if k in _NONNEGATIVE_NAMES and isinstance(v, (int, float)) and v < 0]
+
+
 def _prune_stale_models(models_dir: Path, drug: str, keep_uids,
                         quarantine_keep_uids=None) -> int:
     """Delete models in *models_dir* that no longer correspond to a current record.
@@ -2833,7 +2878,11 @@ def process_model_simulation_pk(
             # comparison: it carries interpretation flags, not structure. The deviation
             # report is refreshed in place when it alone changed shape.
             body, dfl = render_model_body(art)
-            if _model_structure(body) == _model_structure(existing.read_text(encoding="utf-8")):
+            # a SHIPPED model the refusal gate now catches is rebuilt (and so quarantined)
+            gated = existing == mo_path and (_peripheral_defaults(dfl, body)
+                                             or _negative_parameters(existing))
+            if not gated and _model_structure(body) == _model_structure(
+                    existing.read_text(encoding="utf-8")):
                 where = "" if existing == mo_path else " (quarantined)"
                 print(f"[engineer_agent] skip {uid} — {existing.name} unchanged{where} "
                       f"(use --force)")
@@ -2856,7 +2905,20 @@ def process_model_simulation_pk(
                                 encoding="utf-8")
             art.deviation_path = dev_path
             core = _core_defaults(art.defaulted)
-            if core and not allow_defaulted_core:
+            mo_text = art.modelica_path.read_text(encoding="utf-8")
+            peripheral = _peripheral_defaults(art.defaulted, mo_text)
+            negative = _negative_parameters(art.modelica_path)
+            refusal = []
+            if core:
+                refusal.append("core parameter(s) left to base-class default: " + ", ".join(core))
+            if peripheral:
+                refusal.append("peripheral parameter(s) of a multi-compartment model left to "
+                               "base-class default: " + ", ".join(peripheral))
+            if negative:
+                refusal.append("negative parameter value(s): " + ", ".join(negative))
+            # allow_defaulted_core admits a library CL/V for a test build; an invented
+            # peripheral or a negative rate is refused whatever the flag
+            if refusal and (negative or peripheral or not allow_defaulted_core):
                 # Keep the model and its deviation report for a reviewer, but move them out of
                 # the results path and do NOT simulate: a curve from library defaults is worse
                 # than no curve, because it looks like a measurement.
@@ -2867,8 +2929,13 @@ def process_model_simulation_pk(
                         f.replace(review_dir / f.name)
                 art.modelica_path = review_dir / mo_path.name
                 art.deviation_path = review_dir / dev_path.name
-                art.error = ("core parameter(s) left to base-class default: "
-                             + ", ".join(core))
+                art.error = "; ".join(refusal)
+                # the reviewer reads the reason from the deviation report (model_quarantined)
+                art.deviation.setdefault("deviations", []).append(
+                    {"kind": "not_a_result", "detail": art.error,
+                     "impact": "the model is not simulated or shipped"})
+                art.deviation_path.write_text(_json.dumps(art.deviation, indent=2,
+                                                          ensure_ascii=False), encoding="utf-8")
                 print(f"[engineer_agent]   NOT A RESULT — {art.error}"
                       f" → moved to {review_dir.name}/")
                 results[uid] = art
@@ -3105,9 +3172,12 @@ def engineer_agent_create(
                 # and CellML emitters run over the whole record set independently of Modelica,
                 # so keying this on Modelica success would delete exports that are perfectly
                 # good just because OpenModelica or the renderer failed for that record.
+                # ...except a record the engineer REFUSED (quarantined to _needs_review/):
+                # its exports would ship the model the engineer would not.
                 stale = _prune_exports(drug, [pk_model_id(drug, u.partition("::")[0],
                                                           u.partition("::")[2] or "unspecified")
-                                              for u in result] + pd_ids)
+                                              for u, a in result.items()
+                                              if not _quarantined(a)] + pd_ids)
                 if stale:
                     print(f"[engineer_agent] pruned {len(stale)} stale export file(s) "
                           f"from matlab/sbml/cellml")
