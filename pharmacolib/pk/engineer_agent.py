@@ -1117,6 +1117,23 @@ def result_var_for(record: dict) -> str:
     return _TEMPLATE_RESULT_VAR.get(str(record.get("topology_template") or "1C"), "C_central")
 
 
+def result_var_of_model(mo_path, wanted: str) -> str:
+    """The result variable the WRITTEN model has: *wanted*, unless it is a PK_3M metabolite
+    output (C_M1/C_M2) and the model extends another template. A record whose template_fit is
+    PK_3M but whose metabolite topology cannot be filled is rendered as the measured compound's
+    own mammillary model (render_model_body's fallback); result_var_for still named C_M1, and
+    OpenModelica's result had no such column (Modafinil Wu_2012: "omc result … lacks
+    ['C_M1']"). That model's measured concentration is its C_central."""
+    if not str(wanted).startswith("C_M"):
+        return wanted
+    try:
+        from pharmacolib.export.fmu import model_template
+        t = str(model_template(Path(mo_path)) or "")
+    except Exception:
+        return wanted
+    return wanted if t.startswith("PK_3M") else "C_central"
+
+
 _DOWNGRADE_FLAG = ("engineer: parent_metabolite composite downgraded to a 1C model of the "
                    "measured compound — the paper reports the metabolite's own CL and V but "
                    "neither the parent's disposition nor a formation rate, so the parent "
@@ -2284,7 +2301,11 @@ def simulate_in_modelica(
     # PK_3M_*: every molecule's curve, so the browser simulator can check each against
     # its own reference peak (the result variable is only the one the paper measured)
     extra_vars = []
-    if three_m_template(artifacts.record or {}):
+    # ...when the written model IS a PK_3M network: a PK_3M fit whose metabolite topology could
+    # not be filled is rendered as a mammillary model (no C_M1), and asking for C_M1 failed
+    # it ("omc result for Modafinil_Wu2012_base lacks ['C_M1']")
+    if three_m_template(artifacts.record or {}) \
+            and result_var_of_model(mo_path, "C_M1") == "C_M1":
         n_m = len((artifacts.record.get("metabolites") or [])[:2])
         same = {result_var} | ({"C_central"} if result_var in ("central.C", "C_central")
                                else set())      # central.C IS the parent's C_central
@@ -2859,6 +2880,11 @@ def process_model_simulation_pk(
                     else simulation_horizon(record)
                 if basis != "default" and rec_stop != _SIM_STOP_TIME:
                     print(f"[engineer_agent]   horizon {rec_stop / 3600:.0f} h ({basis})")
+                fitted = result_var_of_model(art.modelica_path, rec_result_var)
+                if fitted != rec_result_var:
+                    print(f"[engineer_agent]   result_var {rec_result_var} → {fitted} "
+                          f"(the model is not a PK_3M network)")
+                    rec_result_var = fitted
                 art.sim_result_path = simulate_in_modelica(
                     art, libraries=libraries, result_var=rec_result_var,
                     stop_time=rec_stop, sim_dir=sim_dir)
