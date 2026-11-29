@@ -756,6 +756,48 @@ def _bind_for_compound(params: list[dict], ids: set, compound: str | None,
     return hit
 
 
+# NONMEM numbering: ADVAN4 (a depot, then V2 central, V3 peripheral) names the central volume
+# V2. The ontology links "V2" to Vp (Q64/Q82) and "V3" to Vp2 (Q77/Q78), so a record reporting
+# V2/F, V3/F and one Q/F with no V1/Vc (Pomalidomide Li_2015, Fluticasone furoate Mehta_2018,
+# Lorlatinib Chen_2021 — 55 records) read as a 3-compartment model without a central volume:
+# a 3C model whose Vc was a library default. With a V1/Vc reported (propofol Eleveld_2018) the
+# numbering is V1 central, V2/V3 peripheral and the record is left alone.
+_NM_V2_RE = re.compile(r"^\s*(?:θ|theta|tv)?[\s_]*V[\s_]*2(?![\d.])", re.I)
+_NM_V3_RE = re.compile(r"^\s*(?:θ|theta|tv)?[\s_]*V[\s_]*3(?![\d.])", re.I)
+_NM_REMAP = {"Q64": "Q63", "Q82": "Q290", "Q77": "Q64", "Q78": "Q82"}
+
+
+def nonmem_central_v2(record: dict) -> dict:
+    """The record with V2 read as the central and V3 as the peripheral volume when its
+    parameters follow ADVAN4 numbering (see _NM_V2_RE), else the record itself."""
+    params = record.get("parameters", []) or []
+    measured = record.get("measured_compound")
+    mine = [p for p in params if measured is None or p.get("compound") in (None, measured)] or params
+    # an explicit V1/Vc (Q63/Q290) means V1 central; a generic V (Q61/Q76) does not decide it:
+    # Ciprofloxacin Hirt_2021's "total volume of distribution (V1 + V2)" and Chloroquine
+    # Yao_2021's V/F of a co-administered piperaquine sit beside an ADVAN4 V_2/V_3
+    if any(p.get("parameter_id") in ("Q63", "Q290") for p in mine):
+        return record
+    if len([p for p in mine if p.get("parameter_id") in _Q_IDS]) > 1:
+        return record
+    v2 = [p for p in mine if p.get("parameter_id") in _VP_IDS
+          and _NM_V2_RE.search(str(p.get("label_verbatim") or ""))]
+    v3 = [p for p in mine if p.get("parameter_id") in _VP2_IDS
+          and _NM_V3_RE.search(str(p.get("label_verbatim") or ""))]
+    if len(v2) != 1 or len(v3) != 1:
+        return record
+    moved = {id(v2[0]), id(v3[0])}
+    new = [{**p, "parameter_id": _NM_REMAP[p["parameter_id"]],
+            "remapped_from": p["parameter_id"]} if id(p) in moved else p for p in params]
+    # the central volume is bound in RECORD order (_first_by_ids): put V2 ahead of a generic V
+    new.sort(key=lambda p: p.get("remapped_from") not in _VP_IDS)
+    flag = (f"nonmem_v2_central: {v2[0].get('label_verbatim')!r} read as the central volume and "
+            f"{v3[0].get('label_verbatim')!r} as the peripheral one (ADVAN4 numbering, no V1/Vc "
+            f"reported)")
+    return {**record, "parameters": new,
+            "interpretation_flags": list(record.get("interpretation_flags") or []) + [flag]}
+
+
 def _derive_kel_clearance(record: dict) -> dict:
     """Add a build-time CL(/F) from a reported one-compartment Ke × V(/F), when exact.
 
@@ -1197,7 +1239,7 @@ def render_model_body(artifacts: ModelArtifacts, *, model_name: str | None = Non
     if tmpl == retention.TOPOLOGY:
         return _render_retention(artifacts, model_name=model_name)
 
-    derived_record = _derive_kel_clearance(rec)
+    derived_record = _derive_kel_clearance(nonmem_central_v2(rec))
     if derived_record is not rec:
         # Derived values live on this build artifact only; the authored interpret cache remains
         # unchanged. The ModelCard and deviation report can nevertheless show the exact inputs.
@@ -1793,8 +1835,7 @@ def _render_mammillary(artifacts: ModelArtifacts, *, model_name: str | None) -> 
     params_list = rec.get("parameters", [])
     measured = rec.get("measured_compound")
     apparent = str(rec.get("parameterization", "")).startswith("apparent")
-    tmpl = str(rec.get("topology_template") or "1C")
-    n_comp = {"1C": 1, "2C": 2, "3C": 3}.get(tmpl, 1)
+    n_comp, _topology_note = mammillary_compartments(rec)
 
     # route/enteral: an absorption (ka) parameter ⇒ enteral (depot) model. For a
     # metabolite-measured record the FORMATION rate plays that role — the metabolite appears
@@ -1874,6 +1915,13 @@ def _render_mammillary(artifacts: ModelArtifacts, *, model_name: str | None) -> 
     if n_comp >= 2:
         qs = _all_by_ids(params_list, _Q_IDS, measured)
         vps = _all_by_ids(params_list, _VP_IDS, measured)
+        if n_comp == 2 and not vps:
+            vps = _all_by_ids(params_list, _VP2_IDS, measured)     # the lone V3 (see above)
+        if n_comp >= 3 and len(vps) < 2:
+            # the deep compartment's volume is reported as Vp2/V3 (Q77/Q78), not a second Vp
+            vps = vps[:1] + _all_by_ids(params_list, _VP2_IDS, measured)
+            if not vps[:1]:
+                vps = [{}] + vps
         for j in range(1, n_comp):                     # peripheral j → compartment j+1
             q_si = _num_f(qs[j - 1].get("value_si")) if j - 1 < len(qs) else None
             vp_si = _num_f(vps[j - 1].get("value_si")) if j - 1 < len(vps) else None
@@ -2449,6 +2497,37 @@ def _refresh_deviation_report(artifacts: ModelArtifacts, dev_path: Path) -> None
         print(f"[engineer_agent]   deviation report not refreshed: {type(e).__name__}: {e}")
 
 
+def mammillary_compartments(rec: dict) -> tuple[int, str | None]:
+    """(compartments, why the record's topology label was overridden or None) for a 1C/2C/3C
+    build. The count is the PARAMETERS', not topology_template's: interpret labels the topology
+    from each parameter's compartment identity, else the family text, else 1C, and the labels
+    and the numbers disagreed in 91 models — 34 records with Q and Vp (Ciprofloxacin Hirt_2021,
+    Chloroquine Yao_2021, a parent_metabolite record built as a mammillary model) were 1C
+    models while their MATLAB/SBML/CellML exports were 2C; 2C labels with no peripheral
+    parameter at all (Amisulpride Li_2023: CL/F, V/F, ka) were peripheral compartments made of
+    library defaults. A peripheral compartment exists when the record reports its Q or its Vp;
+    a second one when it reports Vp2 (Q77/Q78) or a second Vp row. A Vss-as-volume record is 1C
+    (S20)."""
+    tmpl = str(rec.get("topology_template") or "1C")
+    labelled = {"1C": 1, "2C": 2, "3C": 3}.get(tmpl)
+    if _vss_as_v(rec):
+        n = 1
+    else:
+        params = [p for p in rec.get("parameters", []) or []
+                  if _num_f(p.get("value_si")) not in (None, 0.0)]
+        measured = rec.get("measured_compound")
+        # the measured compound's rows, as the F3 pairing reads them (_all_by_ids)
+        qs, vps, vp2 = (_all_by_ids(params, ids, measured) for ids in (_Q_IDS, _VP_IDS, _VP2_IDS))
+        # a lone V3/Vp2 beside an explicit Vc and one Q is the ONLY peripheral volume
+        # (Cabozantinib Ly_2023: Vc/F, Q/F, V3/F), not a second one
+        second = len(vps) >= 2 or (bool(vp2) and (bool(vps) or len(qs) >= 2))
+        n = 1 + (1 if (qs or vps or vp2) else 0) + (1 if second else 0)
+    if labelled == n:
+        return n, None
+    return n, (f"topology {tmpl} but the record's peripheral parameters describe {n} "
+               f"compartment(s) — built as {n}C")
+
+
 def _vss_as_v(rec: dict) -> bool:
     """True when the volume the template binds is Vss because the record has no Vc/V (S20)."""
     params = rec.get("parameters", [])
@@ -2548,6 +2627,11 @@ def deviation_report(artifacts: ModelArtifacts, defaulted: list[str]) -> dict:
     if rec.get("topology_template") == "route_to_review":
         deviations.append({"kind": "manual_model_class",
                            "detail": "nonlinear/unrepresentable topology — not built"})
+    _n, topo_note = mammillary_compartments(rec)
+    if topo_note and not three_m_template(rec) and str(rec.get("topology_template") or "") \
+            in ("1C", "2C", "3C", "parent_metabolite", "", "unknown"):
+        deviations.append({"kind": "topology_from_parameters", "detail": topo_note,
+                           "impact": "the compartments are the ones the reported parameters fill"})
     if _vss_as_v(rec):
         deviations.append({"kind": "vss_as_v",
                            "detail": "Vss (Q65) used as the distribution volume — no Vc/V reported",
