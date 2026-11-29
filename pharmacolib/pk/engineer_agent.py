@@ -14,7 +14,7 @@ and never default-away a covariate — it emits the covariate model into the sou
                                     record per (source_paper, population).
   2. process_model_simulation_pk() — for each record:
        - render_model_body(): Modelica model with the structured covariate model
-         (F2), 2C k12=Q/Vc,k21=Q/Vp (F3), apparent invariant (F4), ModelCard (F5),
+         (F2), 2C/3C k12=k21=Q, Vdp=Vp (F3), apparent invariant (F4), ModelCard (F5),
          template dispatch 1C/2C/3C · parent-metabolite · general-linear · nonlinear
          stub (I1/I2), result var read from the template (I4);
        - simulate_in_modelica() (OpenModelica via OMPython);
@@ -1180,8 +1180,8 @@ def _resolve_retention(record: dict) -> dict:
 def render_model_body(artifacts: ModelArtifacts, *, model_name: str | None = None,
                       weight: float = 70.0, extra_params: dict | None = None) -> tuple[str, list[str]]:
     """Render ONE interpret() population-PK record as a Modelica `model … end;` block.
-    Reads value_si (F1), emits the structured covariate model (F2), maps 2C k12/k21 from
-    Q/Vc/Vp (F3), enforces the apparent invariant (F4), and attaches a ModelCard (F5).
+    Reads value_si (F1), emits the structured covariate model (F2), maps 2C/3C k12/k21 (and
+    k13/k31) from Q and the peripheral volume from Vp (F3), enforces the apparent invariant (F4), and attaches a ModelCard (F5).
     Returns (model_source, defaulted_params)."""
     rec = artifacts.record
     tmpl = str(rec.get("topology_template") or "1C")
@@ -1863,25 +1863,30 @@ def _render_mammillary(artifacts: ModelArtifacts, *, model_name: str | None) -> 
         tlag_val = _si_or_default(tlag_p, _DEFAULT_TLAG_S, defaulted, "Tlag")
         mods.append(f"Tlag = {_num(tlag_val)}")
 
-    # F3 — 2C/3C: for each peripheral compartment j, k1(j+1) = Qj/Vc, k(j+1)1 = Qj/Vpj
-    # (never k12 = k21 = Q). Qj/Vpj are paired in record order across all Q/Vp variants.
+    # F3 — 2C/3C: peripheral compartment j exchanges with central through the template's
+    # TransferFirstOrderNonSym, qm = C_central*CLa - C_peripheral*CLb, and CLa/CLb — the
+    # template's k1(j+1)/k(j+1)1, declared as clearances (VolumeFlowRate, l/min) — are
+    # CLEARANCES: k1(j+1) = k(j+1)1 = Qj [m3/s], and the peripheral volume is Vpj (Vdp, Vdp2).
+    # Emitting the micro-constants Qj/Vc and Qj/Vpj [1/s] here, with Vdp left at the template's
+    # 0.9 L/kg, made every 2C/3C model's distribution wrong: tolvaptan Van2013's Cmax came out
+    # 7.8 % below the paper's Q/Vp (and the SBML/CellML/MATLAB exports, which use them).
+    # Qj/Vpj are paired in record order across all Q/Vp variants.
     if n_comp >= 2:
-        vc = _first_by_ids(params_list, _VC_IDS, measured)
-        vc_si = _num_f(vc.get("value_si")) if vc else None
         qs = _all_by_ids(params_list, _Q_IDS, measured)
         vps = _all_by_ids(params_list, _VP_IDS, measured)
         for j in range(1, n_comp):                     # peripheral j → compartment j+1
             q_si = _num_f(qs[j - 1].get("value_si")) if j - 1 < len(qs) else None
             vp_si = _num_f(vps[j - 1].get("value_si")) if j - 1 < len(vps) else None
-            kf, kr = f"k1{j + 1}", f"k{j + 1}1"
-            if q_si is not None and vc_si:
-                mods.append(f"{kf} = {_num(q_si / vc_si)}")
+            kf, kr, vname = f"k1{j + 1}", f"k{j + 1}1", ("Vdp" if j == 1 else f"Vdp{j}")
+            if q_si is not None and q_si > 0:
+                mods.append(f"{kf} = {_num(q_si)}")
+                mods.append(f"{kr} = {_num(q_si)}")
             else:
-                defaulted.append(kf)
-            if q_si is not None and vp_si:
-                mods.append(f"{kr} = {_num(q_si / vp_si)}")
+                defaulted += [kf, kr]
+            if vp_si is not None and vp_si > 0:
+                mods.append(f"{vname} = {_num(vp_si)}")
             else:
-                defaulted.append(kr)
+                defaulted.append(vname)
 
     result_var = result_var_for(rec)
     name = model_name or pk_model_id(drug, artifacts.stem, population)

@@ -201,9 +201,11 @@ TEMPLATE_PREFIX = "Pharmacolibrary.Pharmacokinetic.Models."      # kept for call
 # is converted to the settable per-kg parameter the template actually reads.
 #   PK_1C:  Vd  = VdPerKg  * weight
 #   PK_2C:  Vdp = VdpPerKg * weight
+#   PK_3C:  Vdp2 = Vdp2PerKg * weight
 DERIVED_PARAMS = {
     "Vd": ("VdPerKg", "weight"),
     "Vdp": ("VdpPerKg", "weight"),
+    "Vdp2": ("Vdp2PerKg", "weight"),
 }
 
 

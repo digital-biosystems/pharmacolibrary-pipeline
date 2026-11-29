@@ -604,8 +604,9 @@ _PREFIX_PARAMS = {
 _DISPLAY.update({
     "adminMass": (1e6, "mg"), "adminDuration": (1 / 60.0, "min"),
     "adminPeriod": (1 / 3600.0, "h"), "adminCount": (1.0, ""),
-    "k12": (3600.0, "1/h"), "k21": (3600.0, "1/h"),
-    "k13": (3600.0, "1/h"), "k31": (3600.0, "1/h"),
+    # intercompartmental CLEARANCES (TransferFirstOrderNonSym CLa/CLb), m3/s → L/h
+    "k12": (3.6e6, "L/h"), "k21": (3.6e6, "L/h"),
+    "k13": (3.6e6, "L/h"), "k31": (3.6e6, "L/h"),
     "Vdp2": (1e3, "L"), "Vdp2PerKg": (1e3, "L/kg"),
 })
 

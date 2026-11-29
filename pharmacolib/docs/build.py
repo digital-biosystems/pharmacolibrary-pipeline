@@ -3278,7 +3278,8 @@ def _render_models_tab(docs_dir: Path, slug: str, model_id: str,
 _IFACE_UNITS = {
     "Cl": "m3/s", "CL1": "m3/s", "CLm1": "m3/s", "CLm2": "m3/s", "q1_m11": "m3/s",
     "q1_m21": "m3/s", "VdPerKg": "m3/kg", "Vd1m1": "m3", "Vd1m2": "m3", "Vd": "m3",
-    "ka": "1/s", "k12": "1/s", "k21": "1/s", "k13": "1/s", "k31": "1/s", "Tlag": "s",
+    "ka": "1/s", "k12": "m3/s", "k21": "m3/s", "k13": "m3/s", "k31": "m3/s", "Tlag": "s",
+    "VdpPerKg": "m3/kg", "Vdp2PerKg": "m3/kg", "Vdp": "m3", "Vdp2": "m3",
     "adminMass": "kg", "adminDuration": "s", "adminPeriod": "s", "adminTime": "s",
     "weight": "kg", "MM": "kg/mol", "F": "1", "adminCount": "1",
 }
@@ -3584,10 +3585,13 @@ SIM_CONTROL_CATALOG: tuple[dict, ...] = (
     {"key": "VdPerKg", "label": "Vd per kg", "unit": "L/kg", "scale": 1e3, "min": 0.2, "max": 3, "step": 0.05, "mult": True},
     {"key": "ka", "label": "Absorption rate ka", "unit": "1/h", "scale": 3600, "min": 0.2, "max": 5, "step": 0.05, "mult": True},
     {"key": "Tlag", "label": "Absorption lag", "unit": "min", "scale": 1 / 60, "min": 0, "max": 120, "step": 1},
-    {"key": "k12", "label": "k12 (central→peripheral)", "unit": "1/h", "scale": 3600, "min": 0.2, "max": 5, "step": 0.05, "mult": True},
-    {"key": "k21", "label": "k21 (peripheral→central)", "unit": "1/h", "scale": 3600, "min": 0.2, "max": 5, "step": 0.05, "mult": True},
-    {"key": "k13", "label": "k13 (central→deep)", "unit": "1/h", "scale": 3600, "min": 0.2, "max": 5, "step": 0.05, "mult": True},
-    {"key": "k31", "label": "k31 (deep→central)", "unit": "1/h", "scale": 3600, "min": 0.2, "max": 5, "step": 0.05, "mult": True},
+    # k12…k31 are the templates' intercompartmental CLEARANCES (Q), not rate constants
+    {"key": "k12", "label": "Q central→peripheral (k12)", "unit": "L/h", "scale": 3.6e6, "min": 0.2, "max": 5, "step": 0.05, "mult": True},
+    {"key": "k21", "label": "Q peripheral→central (k21)", "unit": "L/h", "scale": 3.6e6, "min": 0.2, "max": 5, "step": 0.05, "mult": True},
+    {"key": "VdpPerKg", "label": "Peripheral volume per kg", "unit": "L/kg", "scale": 1e3, "min": 0.2, "max": 3, "step": 0.05, "mult": True},
+    {"key": "k13", "label": "Q central→deep (k13)", "unit": "L/h", "scale": 3.6e6, "min": 0.2, "max": 5, "step": 0.05, "mult": True},
+    {"key": "k31", "label": "Q deep→central (k31)", "unit": "L/h", "scale": 3.6e6, "min": 0.2, "max": 5, "step": 0.05, "mult": True},
+    {"key": "Vdp2PerKg", "label": "Deep volume per kg", "unit": "L/kg", "scale": 1e3, "min": 0.2, "max": 3, "step": 0.05, "mult": True},
     # parent + metabolite templates (PK_3M_3C / PK_3M_9C): the formation split and each
     # metabolite's own disposition — only records built on them carry these keys
     {"key": "CL1", "label": "Parent clearance, other routes", "unit": "L/h", "scale": 3.6e6, "min": 0.2, "max": 3, "step": 0.05, "mult": True},
