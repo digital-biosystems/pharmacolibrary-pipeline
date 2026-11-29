@@ -78,3 +78,40 @@ def test_engineer_refusal_reads_the_quarantined_report(tmp_path, monkeypatch):
     assert build.engineer_refusal("x", "X_A_ref").endswith("default: Vdp")
     assert build.engineer_refusal("x", "X_B_ref") == "core parameter(s) left to base-class default: Cl"
     assert build.engineer_refusal("x", "X_C_ref") == ""          # not quarantined
+
+
+def _p(pid, si):
+    return {"parameter_id": pid, "value_si": si}
+
+
+_VC_TIERS = ({"Q63", "Q290", "Q61", "Q76"},)
+
+
+def test_vp_from_vss_fills_the_one_missing_peripheral_volume():
+    # Ciprofloxacin Forrest_1993: CL 17, Q 37, V 46, Vss 121 L, no Vp
+    ps = [_p("Q61", 0.046), _p("Q65", 0.121), _p("Q30", 1.03e-5)]
+    i, vp, note = ea.vp_from_vss(ps, None, _VC_TIERS, [None])
+    assert i == 0 and abs(vp - 0.075) < 1e-12 and "121 − 46 = 75 L" in note
+
+
+def test_vp_from_vss_refuses_what_it_cannot_derive_honestly():
+    assert ea.vp_from_vss([_p("Q63", 1.57e-3), _p("Q65", 1.07e-3)], None, _VC_TIERS, [None]) is None
+    assert ea.vp_from_vss([_p("Q290", 0.05), _p("Q65", 0.2)], None, _VC_TIERS, [None]) is None   # V1/F
+    assert ea.vp_from_vss([_p("Q63", 0.05), _p("Q65", 0.2)], None, _VC_TIERS, [None, None]) is None
+    assert ea.vp_from_vss([_p("Q63", 0.05)], None, _VC_TIERS, [None]) is None                     # no Vss
+
+
+def test_vp_from_vss_third_compartment_subtracts_the_reported_peripheral():
+    ps = [_p("Q63", 0.02), _p("Q65", 0.3)]
+    i, vp, _ = ea.vp_from_vss(ps, None, _VC_TIERS, [0.1, None])
+    assert i == 1 and abs(vp - 0.18) < 1e-12
+
+
+def test_a_2c_label_the_parameters_do_not_fill_is_refused(monkeypatch):
+    # Carteolol Ishizaki_1983: a 2C paper reporting V1, V and CL only
+    monkeypatch.setattr(ea, "mammillary_compartments", lambda r: (1, "note"))
+    rec = {"topology_template": "2C"}
+    assert "reports no peripheral parameter" in ea.topology_refusal(rec, _1C.replace("_enteral", ""))
+    monkeypatch.setattr(ea, "mammillary_compartments", lambda r: (2, None))
+    assert ea.topology_refusal(rec, _2C) == ""
+    assert ea.topology_refusal({"topology_template": "1C"}, _2C) == ""     # 1C label, Q reported

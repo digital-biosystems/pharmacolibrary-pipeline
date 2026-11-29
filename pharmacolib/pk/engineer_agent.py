@@ -1415,6 +1415,8 @@ class _X:
 
 # (drug, stem, population) → where the rendered model's default dose came from, for the sim json
 _LAST_DOSE_SOURCE: dict = {}
+# (drug, stem, population) → how a missing peripheral volume was derived from Vss (deviation)
+_LAST_VP_FROM_VSS: dict = {}
 _LAST_3M_REFUSAL: dict[tuple, str] = {}
 
 
@@ -1945,9 +1947,17 @@ def _render_mammillary(artifacts: ModelArtifacts, *, model_name: str | None) -> 
             vps = vps[:1] + _all_by_ids(params_list, _VP2_IDS, measured)
             if not vps[:1]:
                 vps = [{}] + vps
+        vp_vals = [_num_f(vps[j - 1].get("value_si")) if j - 1 < len(vps) else None
+                   for j in range(1, n_comp)]
+        derived = vp_from_vss(params_list, measured, _vc_tiers, vp_vals)
+        _key = (artifacts.drug, artifacts.stem, artifacts.population)
+        _LAST_VP_FROM_VSS.pop(_key, None)
+        if derived:
+            vp_vals[derived[0]] = derived[1]
+            _LAST_VP_FROM_VSS[_key] = derived[2]
         for j in range(1, n_comp):                     # peripheral j → compartment j+1
             q_si = _num_f(qs[j - 1].get("value_si")) if j - 1 < len(qs) else None
-            vp_si = _num_f(vps[j - 1].get("value_si")) if j - 1 < len(vps) else None
+            vp_si = vp_vals[j - 1]
             kf, kr, vname = f"k1{j + 1}", f"k{j + 1}1", ("Vdp" if j == 1 else f"Vdp{j}")
             if q_si is not None and q_si > 0:
                 mods.append(f"{kf} = {_num(q_si)}")
@@ -2564,6 +2574,40 @@ def mammillary_compartments(rec: dict) -> tuple[int, str | None]:
                f"compartment(s) — built as {n}C")
 
 
+# Vc ids a reported Vss may be subtracted from: Vss (Q65) has no apparent (/F) variant, so a
+# V1/F or V/F (Q290, Q76) is not on its scale.
+_VSS_COMPATIBLE_VC_IDS = {"Q63", "Q61"}
+
+
+def vp_from_vss(params: list[dict], measured, vc_tiers, vp_vals: list) -> tuple | None:
+    """(index, Vp [m3], note) for the ONE peripheral volume a record leaves out, from
+    Vss = V1 + Vp (2C) or V1 + V2 + V3 (3C); None when it cannot be derived honestly.
+
+    A record with Q but no Vp (Ciprofloxacin Forrest_1993: CL 17, Q 37, V 46, Vss 121 L) is
+    otherwise refused for a defaulted Vdp, though its model is fully determined. Derived only
+    when exactly one volume is missing, Vc is not apparent (Vss has no /F code), and the
+    remainder is positive: Flumequine Mevius_1990 (Vss 1.07 < V1 1.57 L/kg) stays refused."""
+    missing = [i for i, v in enumerate(vp_vals) if v is None or v <= 0]
+    if len(missing) != 1:
+        return None
+    vss = _first_by_ids(params, _VSS_IDS, measured)
+    vc = _first_by_tiers(params, vc_tiers, measured, measured=measured)
+    vss_si, vc_si = _num_f((vss or {}).get("value_si")), _num_f((vc or {}).get("value_si"))
+    if not vss_si or not vc_si or (vc or {}).get("parameter_id") not in _VSS_COMPATIBLE_VC_IDS:
+        return None
+    others = sum(v for i, v in enumerate(vp_vals) if i != missing[0])
+    vp = vss_si - vc_si - others
+    if vp <= 0:
+        return None
+    name = "Vdp" if missing[0] == 0 else f"Vdp{missing[0] + 1}"
+    terms = " − ".join(["Vss", "V1"] + [("Vdp" if i == 0 else f"Vdp{i + 1}")
+                                        for i in range(len(vp_vals)) if i != missing[0]])
+    note = (f"{name} = {terms} = {vss_si * 1e3:.4g} − {vc_si * 1e3:.4g}"
+            + (f" − {others * 1e3:.4g}" if others else "") + f" = {vp * 1e3:.4g} L "
+            "(not reported; derived from the paper's Vss)")
+    return missing[0], vp, note
+
+
 def _vss_as_v(rec: dict) -> bool:
     """True when the volume the template binds is Vss because the record has no Vc/V (S20)."""
     params = rec.get("parameters", [])
@@ -2668,6 +2712,10 @@ def deviation_report(artifacts: ModelArtifacts, defaulted: list[str]) -> dict:
             in ("1C", "2C", "3C", "parent_metabolite", "", "unknown"):
         deviations.append({"kind": "topology_from_parameters", "detail": topo_note,
                            "impact": "the compartments are the ones the reported parameters fill"})
+    if (_vpn := _LAST_VP_FROM_VSS.get((artifacts.drug, artifacts.stem, artifacts.population))):
+        deviations.append({"kind": "vp_from_vss", "detail": _vpn,
+                           "impact": "exact when the paper's Vss is the model's own; an NCA "
+                                     "Vss makes the peripheral volume an estimate"})
     if _vss_as_v(rec):
         deviations.append({"kind": "vss_as_v",
                            "detail": "Vss (Q65) used as the distribution volume — no Vc/V reported",
@@ -2725,6 +2773,26 @@ _MAMMILLARY_TEMPLATE_RE = re.compile(r"Models\.PK_[23]C(?:_enteral)?\s*\(")
 # (covariate shifts read as estimates) and every format simulated a curve of zeros.
 _NONNEGATIVE_NAMES = {"F", "ka", "Tlag", "Cl", "Vd", "VdPerKg", "Vdp", "VdpPerKg", "Vdp2",
                       "Vdp2PerKg", "k12", "k21", "k13", "k31", "adminMass", "adminDuration"}
+
+
+_ANY_MAMMILLARY_RE = re.compile(r"Models\.PK_[123]C(?:_enteral)?\s*\(")
+
+
+def topology_refusal(rec: dict, mo_text: str) -> str:
+    """Why a record labelled 2C/3C is refused when its parameters fill fewer compartments
+    ('' otherwise). Built as the smaller model, Carteolol Ishizaki_1983 (a 2C paper; V1, V,
+    CL reported, no Q, no Vp) became a 1C model the paper never fitted."""
+    if not _ANY_MAMMILLARY_RE.search(mo_text or "") or three_m_template(rec):
+        return ""
+    tmpl = str(rec.get("topology_template") or "")
+    labelled = {"2C": 2, "3C": 3}.get(tmpl)
+    n, _ = mammillary_compartments(rec)
+    if not labelled or n >= labelled:
+        return ""
+    lack = "no peripheral parameter (Q, Vp)" if n == 1 else \
+        "no second peripheral compartment (Q3, V3)"
+    return (f"the record is a {tmpl} model but reports {lack}: its parameters fill "
+            f"{n} compartment(s)")
 
 
 def _quarantined(art) -> bool:
@@ -2889,7 +2957,8 @@ def process_model_simulation_pk(
             body, dfl = render_model_body(art)
             # a SHIPPED model the refusal gate now catches is rebuilt (and so quarantined)
             gated = existing == mo_path and (_peripheral_defaults(dfl, body)
-                                             or _negative_parameters(existing))
+                                             or _negative_parameters(existing)
+                                             or topology_refusal(record, body))
             if not gated and _model_structure(body) == _model_structure(
                     existing.read_text(encoding="utf-8")):
                 where = "" if existing == mo_path else " (quarantined)"
@@ -2917,7 +2986,8 @@ def process_model_simulation_pk(
             mo_text = art.modelica_path.read_text(encoding="utf-8")
             peripheral = _peripheral_defaults(art.defaulted, mo_text)
             negative = _negative_parameters(art.modelica_path)
-            refusal = []
+            topo = topology_refusal(record, mo_text)
+            refusal = [topo] if topo else []
             if core:
                 refusal.append("core parameter(s) left to base-class default: " + ", ".join(core))
             if peripheral:
@@ -2926,8 +2996,8 @@ def process_model_simulation_pk(
             if negative:
                 refusal.append("negative parameter value(s): " + ", ".join(negative))
             # allow_defaulted_core admits a library CL/V for a test build; an invented
-            # peripheral or a negative rate is refused whatever the flag
-            if refusal and (negative or peripheral or not allow_defaulted_core):
+            # peripheral, a negative rate or an unfilled 2C/3C label is refused whatever the flag
+            if refusal and (negative or peripheral or topo or not allow_defaulted_core):
                 # Keep the model and its deviation report for a reviewer, but move them out of
                 # the results path and do NOT simulate: a curve from library defaults is worse
                 # than no curve, because it looks like a measurement.
