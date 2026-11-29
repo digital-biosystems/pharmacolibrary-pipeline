@@ -4,11 +4,12 @@
 //
 //   node scripts/docs/check-wasm-fmu.mjs knowledgebase/drugs/drug_tolvaptan/models/fmu_params/Tolvaptan_Lanke2019_reference_params.json
 //   node scripts/docs/check-wasm-fmu.mjs <params.json> --step 5 --stop 86400 --tol 0.02
+//   node scripts/docs/check-wasm-fmu.mjs <params.json> --dump curve.json   # also write the curve
 //
 // Same FMI 2.0 call sequence as dbs-fmi (FmiInstance.js): instantiate → setupExperiment →
 // setReal(parameters) → enter/exit initialization → doStep loop → getReal(outputs). Exit 1 when
 // any observable's peak differs from reference_peaks by more than --tol (relative).
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +18,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..", "..");
 const site = path.resolve(process.env.PHARMACOLIB_DOCS_DIR || path.join(repo, "..", "pharmacolibrary-docs"));
 const args = process.argv.slice(2);
-const paramsPath = args.find(a => !a.startsWith("--"));
+// --dump FILE: write every communication point ({time, step, grid, series: {observable: [...]}})
+// so another checker (pharmacolib.export.format_consistency) can compare whole curves.
+const dumpIdx = args.indexOf("--dump");
+const dumpPath = dumpIdx >= 0 ? args[dumpIdx + 1] : null;
+const paramsPath = args.find((a, i) => !a.startsWith("--") && !(dumpIdx >= 0 && i === dumpIdx + 1));
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? Number(args[i + 1]) : d; };
 if (!paramsPath) { console.error("usage: check-wasm-fmu.mjs <params.json> [--step S] [--stop T] [--tol R] [--grid]"); process.exit(2); }
 
@@ -139,6 +144,12 @@ const q = alloc(outs.map(o => meta.vr[o]), Uint32Array);
 const vp = M._malloc(outs.length * 8);
 const peak = Object.fromEntries(outs.map(o => [o, 0]));
 const last = {};
+const dumpT = [0], dumpY = Object.fromEntries(outs.map(o => [o, []]));
+if (dumpPath) {     // the initial values, so the curve starts at t = 0 like the other formats
+  fmi.getReal(inst, q, outs.length, vp);
+  const v0 = new Float64Array(M.HEAPU8.buffer, vp, outs.length);
+  outs.forEach((o, i) => dumpY[o].push(v0[i]));
+}
 const t0 = performance.now();
 let t = 0, n = 0;
 while (t < stop) {
@@ -152,10 +163,13 @@ while (t < stop) {
   fmi.getReal(inst, q, outs.length, vp);
   const v = new Float64Array(M.HEAPU8.buffer, vp, outs.length);
   outs.forEach((o, i) => { if (v[i] > peak[o]) peak[o] = v[i]; last[o] = v[i]; });
+  if (dumpPath) { dumpT.push(t); outs.forEach((o, i) => dumpY[o].push(v[i])); }
 }
 fmi.free(inst);
 const ms = performance.now() - t0;
 
+if (dumpPath) writeFileSync(dumpPath, JSON.stringify({ model_id: params.model_id, template: T, step,
+  grid: !!grid, stop, time: dumpT, series: dumpY }));
 let ok = true;
 console.log(`${params.model_id}  template=${T}  stop=${stop}s step=${step}s${grid ? " (adaptive grid)" : ""}  ${n} steps in ${ms.toFixed(0)} ms`);
 for (const o of outs) {

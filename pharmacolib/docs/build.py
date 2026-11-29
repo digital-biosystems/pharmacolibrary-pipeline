@@ -2958,6 +2958,80 @@ MODEL_FORMATS = (
 )
 
 
+# Which checker formats stand for each download row in the consistency column: the FMI
+# archive's model is the template FMU, run both in FMPy and in the browser's WebAssembly build;
+# SimBiology needs MATLAB's toolbox and is not checked.
+CONSISTENCY_FORMATS = {
+    "modelica": ("omc",), "fmi": ("fmpy", "wasm"), "matlab": ("matlab",),
+    "sbml": ("sbml",), "cellml": ("cellml",),
+}
+_CONSISTENCY_LABEL = {"fmpy": "FMPy", "wasm": "browser", "matlab": "Octave", "sbml": "SBML",
+                      "cellml": "CellML", "omc": "OpenModelica"}
+_VERDICTS: dict = {}
+
+
+def _consistency_verdicts() -> dict:
+    """export.format_consistency's verdicts.json ({tol, updated, models: {id: {formats}}}),
+    read once per process; {} when the check has not run on this machine — the column is then
+    left out, so a build never depends on it."""
+    if "v" not in _VERDICTS:
+        from pharmacolib import paths as _p
+        f = Path(os.environ.get("PHARMACOLIB_CONSISTENCY_VERDICTS", "")
+                 or _p.KB / "_eval" / "format_consistency" / "verdicts.json")
+        try:
+            _VERDICTS["v"] = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            _VERDICTS["v"] = {}
+    return _VERDICTS["v"]
+
+
+def _signed_pct(x) -> str:
+    if x is None:
+        return "n/a"
+    return f"{'+' if x > 0 else '−' if x < 0 else '±'}{abs(x):.3g} %"
+
+
+def _consistency_cell(key: str, verdicts: dict, tol: float) -> str:
+    """PASS / FAIL for one download row: Cmax and AUC of this format's run against the .mo in
+    OpenModelica. A FAIL names the metric(s) out of tolerance, or that the run did not complete."""
+    fmts = CONSISTENCY_FORMATS.get(key)
+    if not fmts:
+        return '<span class="pk-missing">not checked</span>'
+    tol_pct = f"{100 * tol:g} %"
+    if key == "modelica":
+        v = verdicts.get("omc") or {}
+        if v.get("status") == "canonical":
+            return ('<span class="pk-check" title="the canonical run every other format is '
+                    'compared with">reference</span>')
+        if v.get("status") == "ERROR":
+            return ('<span class="pk-check pk-check-fail">FAIL</span> '
+                    '<span class="pk-check-why">did not simulate</span>')
+        return '<span class="pk-missing">not checked</span>'
+    seen = [(f, verdicts[f]) for f in fmts if f in verdicts]
+    judged = [(f, v) for f, v in seen if v.get("status") in ("PASS", "FAIL", "ERROR")]
+    if not judged:
+        return '<span class="pk-missing">not checked</span>'
+    bad = [(f, v) for f, v in judged if v["status"] != "PASS"]
+    if not bad:
+        return (f'<span class="pk-check pk-check-pass" title="Cmax and AUC within {tol_pct} of '
+                f'the .mo run">PASS</span>')
+    why = []
+    for f, v in bad:
+        who = f"{_CONSISTENCY_LABEL.get(f, f)}: " if len(fmts) > 1 else ""
+        if v["status"] == "ERROR":
+            why.append(f"{who}run failed")
+            continue
+        parts = [f"{m} {_signed_pct(v.get(m + '_diff_pct'))}" for m in ("Cmax", "AUC")
+                 if v.get(m + "_pass") is False]
+        why.append(who + (", ".join(parts) or f"&gt; {tol_pct}")
+                   + (" (coarse output grid)" if v.get("grid") else ""))
+    tip = (f"Cmax and AUC against the .mo run in OpenModelica, tolerance {tol_pct}"
+           + "".join(f"; {_CONSISTENCY_LABEL.get(f, f)}: {html.escape(str(v.get('note') or v.get('grid') or ''), quote=True)}"
+                     for f, v in bad if v.get("note") or v.get("grid")))
+    return (f'<span class="pk-check pk-check-fail" title="{tip}">FAIL</span> '
+            f'<span class="pk-check-why">{"; ".join(why)}</span>')
+
+
 _VERSIONS: dict = {}
 
 
@@ -3143,6 +3217,9 @@ def _render_models_tab(docs_dir: Path, slug: str, model_id: str,
     href_base = f"drugs/{_page_dir(slug)}/{model_id}"
 
     template = _fmu_template(slug, model_id)
+    store = _consistency_verdicts()
+    verdicts = ((store.get("models") or {}).get(model_id) or {}).get("formats") or {}
+    tol = float(store.get("tol") or 0.02)
 
     rows, present = [], 0
     for key, label, contents in MODEL_FORMATS:
@@ -3160,7 +3237,9 @@ def _render_models_tab(docs_dir: Path, slug: str, model_id: str,
                 cell += _template_link(docs_dir, template)
         else:
             cell = '<span class="pk-missing">unavailable</span>'
-        rows.append(f"<tr><td><b>{label}</b></td><td>{contents}</td><td>{cell}</td></tr>")
+        check = (f"<td>{_consistency_cell(key, verdicts, tol)}</td>"
+                 if verdicts and f.is_file() else "<td></td>" if verdicts else "")
+        rows.append(f"<tr><td><b>{label}</b></td><td>{contents}</td><td>{cell}</td>{check}</tr>")
 
     # One HTML block: the table and the diagram side by side on a wide screen, the table
     # first and the diagram under it on a narrow one (flex-wrap; see .pk-models-grid in
@@ -3174,12 +3253,17 @@ def _render_models_tab(docs_dir: Path, slug: str, model_id: str,
                          f"or specify <code>--fmu PATH</code>.</p>")
     else:
         notes = ["<p>No model archives available.</p>"]
+    if verdicts and present:
+        checked = ((store.get("models") or {}).get(model_id) or {}).get("checked")
+        notes.append(f"<p><b>Consistency:</b> each format's script run against the <code>.mo</code> "
+                     f"in OpenModelica; PASS when Cmax and AUC agree within {100 * tol:g} %"
+                     + (f" (checked {checked})" if checked else "") + ".</p>")
     # A popPK record page shows its diagram in the Information tab (diagram=False here).
     figure = "".join(_diagram_figure(docs_dir, slug, model_id)) if diagram else ""
     L = ["## Model downloads", "",
          '<div class="pk-models-grid"><div class="pk-models-table">',
          '<table class="pk-models"><thead><tr><th>format</th><th>archive contents</th>'
-         "<th>download</th></tr></thead><tbody>",
+         "<th>download</th>" + ("<th>consistency</th>" if verdicts else "") + "</tr></thead><tbody>",
          *rows,
          "</tbody></table>",
          *notes,

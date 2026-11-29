@@ -283,7 +283,8 @@ function out = simulate_pk(p, tspan)
   % No 'NonNegative' mask: it makes Octave's ode15s (IDA) fail at t=0; the linear PK
   % ODEs stay non-negative anyway. ode15s handles stiff (multi-compartment) cases;
   % fall back to ode45 if ode15s is unavailable/unhappy (portable MATLAB + Octave).
-  opts = odeset('RelTol', 1e-6, 'AbsTol', 1e-6);
+  % Tolerances as simulate_network.m: AbsTol 1e-6 mg/L was loose for low concentrations.
+  opts = odeset('RelTol', 1e-8, 'AbsTol', 1e-12);
   odef = @(t,A) pk_rhs(t, A, p);
   try
     [t, A] = ode15s(odef, tspan, A0, opts);
