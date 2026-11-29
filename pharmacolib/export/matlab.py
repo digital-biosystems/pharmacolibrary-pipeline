@@ -27,6 +27,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import math
 import re
 from pathlib import Path
 
@@ -155,6 +156,122 @@ def pk_params_from_record(record: dict, *, weight: float = 70.0, drug: str = "")
         "vss_as_v": vss_as_v,      # Vc is the record's Vss (S20) — a 1C reading of a
                                    # steady-state volume, which the emitters note in their header
     }
+
+
+_TEMPLATE_DEFAULTS: dict = {}
+_MAMMILLARY_RE = re.compile(r"^PK_([123])C(_enteral)?$")
+
+
+def template_defaults(template: str) -> dict:
+    """{parameter: start value} of a library template, read from its compiled FMU's
+    modelDescription.xml (knowledgebase/_templates/fmu/<template>.fmu, else the site's
+    models/fmu/, where the mammillary templates are published); {} when absent."""
+    if template in _TEMPLATE_DEFAULTS:
+        return _TEMPLATE_DEFAULTS[template]
+    import xml.etree.ElementTree as ET
+    import zipfile
+    from pharmacolib.export.fmu import templates_dir
+    out: dict = {}
+    f = templates_dir() / f"{template}.fmu"
+    if not f.is_file():
+        f = paths.docs_dir() / "models" / "fmu" / f"{template}.fmu"
+    try:
+        with zipfile.ZipFile(f) as z:
+            root = ET.fromstring(z.read("modelDescription.xml"))
+        for sv in root.iter("ScalarVariable"):
+            real = sv.find("Real")
+            if real is not None and real.get("start") is not None:
+                out[sv.get("name")] = float(real.get("start"))
+    except Exception:
+        out = {}
+    _TEMPLATE_DEFAULTS[template] = out
+    return out
+
+
+def pk_params_from_mo(mo: Path, base: dict | None = None) -> dict | None:
+    """The export struct read from the CANONICAL Modelica model of a 1C/2C/3C template.
+
+    The exports used to resolve the record themselves (pk_params_from_record) while the
+    engineer resolved it for the .mo, and the two resolvers disagreed: different clearance
+    ids, F as a percentage, a 2-compartment record built as PK_1C beside a 2-compartment
+    MATLAB/SBML/CellML (91 models). The .mo is the model; the exports are its translations, so
+    every number here is the .mo's (its value, else the template's default), and *base* (the
+    record's struct) only lends its provenance flags. None for a non-mammillary template."""
+    from pharmacolib.export.fmu import model_parameters, model_template
+    try:
+        tmpl = model_template(mo)
+    except Exception:
+        return None
+    m = _MAMMILLARY_RE.match(str(tmpl or ""))
+    if not m:
+        return None
+    v = {**template_defaults(tmpl), **model_parameters(mo)}
+    w = v.get("weight", 70.0)
+    vol = lambda abs_k, per_kg: v[abs_k] if abs_k in v and per_kg not in v else (   # noqa: E731
+        v.get(per_kg, 0.0) * w)
+    ncmt = int(m.group(1))
+    oral = bool(m.group(2))
+    Vc, CL = vol("Vd", "VdPerKg") * 1e3, v.get("Cl", 0.0) * 3.6e6
+    if Vc <= 0 or CL <= 0:
+        return None
+    Q = [v.get(k, 0.0) * 3.6e6 for k in ("k12", "k13")[:ncmt - 1]]
+    Vp = [vol(a, b) * 1e3 for a, b in (("Vdp", "VdpPerKg"), ("Vdp2", "Vdp2PerKg"))[:ncmt - 1]]
+    b = dict(base or {})
+    return {
+        **b,
+        "ncmt": ncmt, "route": "oral" if oral else "iv_bolus",
+        "Vc": round(Vc, 6), "CL": round(CL, 6),
+        "Vp": [round(x, 6) for x in Vp], "Q": [round(x, 6) for x in Q],
+        "ka": round(v.get("ka", 0.0) * 3600.0, 6) if oral else 0.0,
+        "F": round(v.get("F", 1.0), 4) if oral else 1.0,
+        "Tlag": round(v.get("Tlag", 0.0) / 3600.0, 6),
+        "dose": round(v.get("adminMass", 0.0) * 1e6, 6),
+        "ka_estimated": b.get("ka_estimated", False), "F_estimated": b.get("F_estimated", False),
+        "dose_estimated": b.get("dose_estimated", False),
+        "dose_source": b.get("dose_source", "the Modelica model"),
+        "vss_as_v": b.get("vss_as_v", False),
+        "source_model": str(mo),
+    }
+
+
+def pk_params_canonical(record: dict, *, drug: str, stem: str, population: str,
+                        weight: float = 70.0) -> dict | None:
+    """The struct MATLAB, SBML and CellML emit: the canonical .mo's values when the drug has
+    that model (models/modelica/<id>.mo on a 1C/2C/3C template), else the record's."""
+    base = pk_params_from_record(record, weight=weight, drug=drug)
+    try:
+        d = paths.find_drug_dir(slugify(drug))
+        mo = d / "models" / "modelica" / f"{_model_name(drug, stem, population)}.mo" if d else None
+    except Exception:
+        mo = None
+    if mo is not None and mo.is_file():
+        p = pk_params_from_mo(mo, base)
+        if p is not None:
+            return p
+    return base
+
+
+def output_points(p: dict, tstop_h: float, *, base: int = 500, per_tau: int = 20,
+                  cap: int = 20001) -> int:
+    """Output points for a 0..tstop_h run: *base*, or enough for *per_tau* samples per time
+    constant of the model's fastest process (CL/Vc, Q/Vc, Q/Vp, ka) when *base* is coarser.
+
+    The shipped scripts wrote a fixed grid (500 points; MATLAB every 0.05 h), and a fast IV
+    curve decays within a few of those steps: the trapezoid AUC of Clevidipine Ericsson_2001,
+    Tetracaine Sam_2009 and 18 others came out > 2 % off a curve that was right at every sample
+    (the consistency check's "sampling" FAILs)."""
+    try:
+        vc = float(p["Vc"])
+        rates = [float(p["CL"]) / vc]
+        for q, vp in zip(p.get("Q") or [], p.get("Vp") or []):
+            rates += [float(q) / vc, float(q) / float(vp)]
+        if p.get("route") == "oral" and p.get("ka"):
+            rates.append(float(p["ka"]))
+        k = max(r for r in rates if r > 0)                          # 1/h
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return base
+    need = int(math.ceil(tstop_h * k * per_tau)) + 1
+    return max(base, min(need, cap))
 
 
 def _mrow(xs) -> str:
@@ -286,11 +403,25 @@ function out = simulate_pk(p, tspan)
   % Tolerances as simulate_network.m: AbsTol 1e-6 mg/L was loose for low concentrations.
   opts = odeset('RelTol', 1e-8, 'AbsTol', 1e-12);
   odef = @(t,A) pk_rhs(t, A, p);
+  % Lag time: nothing is absorbed before Tlag, so the dose is given AT Tlag and the samples
+  % before it are zero (the Modelica template doses at adminTime + Tlag; this script used to
+  % ignore p.Tlag and peak Tlag early).
+  tlag = 0;
+  if isfield(p, 'Tlag') && ~isempty(p.Tlag), tlag = max(p.Tlag, 0); end
+  tspan = tspan(:);
+  pre = tspan(tspan < tlag);
+  post = tspan(tspan >= tlag);
+  ts = unique([tlag; post]);
+  if numel(ts) == 1, ts = [tlag; tlag]; end
+  if numel(ts) == 2, ts = linspace(ts(1), ts(2), 3).'; end   % 2 points = solver's own steps
   try
-    [t, A] = ode15s(odef, tspan, A0, opts);
+    [t, A] = ode15s(odef, ts, A0, opts);
   catch
-    [t, A] = ode45(odef, tspan, A0, opts);
+    [t, A] = ode45(odef, ts, A0, opts);
   end
+  keep = ismember(t, post);
+  t = [pre; t(keep)];
+  A = [zeros(numel(pre), nstate); A(keep, :)];
   C = A(:, ic) / p.Vc;                        % plasma concentration [mg/L]
   out.t = t; out.C = C;
   [out.Cmax, imax] = max(C);
@@ -480,7 +611,7 @@ _RUN_ODE_M = """\
 % Interactive display (keep the window open):  octave --persist run_{name}.m
 here = fileparts(mfilename('fullpath'));
 p = {func}();
-out = simulate_pk(p, 0:0.05:{tstop});
+out = simulate_pk(p, linspace(0, {tstop}, {npts}));   % every 0.05 h, finer for a fast model
 
 % figure (shown on screen if interactive) and PNG (works in MATLAB and Octave)
 fig = figure; plot(out.t, out.C, 'LineWidth', 1.5); grid on;
@@ -586,7 +717,7 @@ def export_drug(drug: str, *, out_root: Path | None = None,
             stats["written"] += 1
             print(f"[matlab] {name}  ({net['template']}, {len(net['outputs'])} molecules)")
             continue
-        p = pk_params_from_record(rec, weight=weight, drug=drug)
+        p = pk_params_canonical(rec, drug=drug, stem=stem, population=population, weight=weight)
         if p is None:
             print(f"[matlab] skip {uid} — no usable Vc/CL")
             stats["skipped"] += 1
@@ -598,7 +729,7 @@ def export_drug(drug: str, *, out_root: Path | None = None,
     # GLP-1 analogue, a monoclonal antibody) gets its own, from
     # engineer_agent.simulation_horizon. A caller that asks for a longer run still wins.
         rec_tstop = round(max(tstop, simulation_horizon(rec)[0] / 3600.0), 3)
-        run_ode = _RUN_ODE_M.format(func=func, tstop=rec_tstop, drug=drug,
+        run_ode = _RUN_ODE_M.format(func=func, tstop=rec_tstop, npts=output_points(p, rec_tstop, base=int(round(rec_tstop / 0.05)) + 1), drug=drug,
                                     source=stem, route=p["route"], name=name)
         run_sb = _RUN_SB_M.format(func=func, tstop=rec_tstop)
         if do_ode:

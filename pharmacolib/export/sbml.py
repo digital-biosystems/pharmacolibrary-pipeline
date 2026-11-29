@@ -38,7 +38,7 @@ from pathlib import Path
 
 from pharmacolib import paths
 from pharmacolib.pk.engineer_agent import check_pk_params, slugify
-from pharmacolib.export.matlab import pk_params_from_record, _model_name
+from pharmacolib.export.matlab import output_points, pk_params_canonical, pk_params_from_record, _model_name
 from pharmacolib.export.network import model_network, runner_words
 from pharmacolib.pk.engineer_agent import simulation_horizon
 
@@ -229,7 +229,7 @@ import tellurium as te
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "{name}")
 
 r = te.loadSBMLModel(BASE + ".sbml")
-res = r.simulate(0, {tstop}, 500, ["time", "Cc"])   # Cc = central concentration [mg/L]
+res = r.simulate(0, {tstop}, {npts}, ["time", "Cc"])   # Cc = central concentration [mg/L]
 t = [float(x) for x in res[:, 0]]
 Cc = [float(x) for x in res[:, 1]]
 
@@ -340,7 +340,7 @@ def export_drug(drug: str, *, out_root: Path | None = None, tstop: float = 24.0,
             stats["written"] += 1
             print(f"[sbml] {name}  ({net['template']}, {len(net['outputs'])} molecules)")
             continue
-        p = pk_params_from_record(rec, weight=weight, drug=drug)
+        p = pk_params_canonical(rec, drug=drug, stem=stem, population=population, weight=weight)
         if p is None:
             print(f"[sbml] skip {uid} — no usable Vc/CL")
             stats["skipped"] += 1
@@ -359,7 +359,7 @@ def export_drug(drug: str, *, out_root: Path | None = None, tstop: float = 24.0,
         rec_tstop = round(max(tstop, simulation_horizon(rec)[0] / 3600.0), 3)
         if runner:
             (base / f"run_{name}.py").write_text(
-                _RUNNER_PY.format(name=name, tstop=rec_tstop), encoding="utf-8")
+                _RUNNER_PY.format(name=name, tstop=rec_tstop, npts=output_points(p, rec_tstop)), encoding="utf-8")
         stats["written"] += 1
         print(f"[sbml] {name}  ({_model_family(p)})")
 

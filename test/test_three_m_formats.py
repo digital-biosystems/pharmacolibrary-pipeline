@@ -181,8 +181,9 @@ def test_cellml_matches_the_network(ref, tmp_path):
     from pharmacolib.export import cellml
     net = _net()
     (tmp_path / "m.cellml").write_text(cellml.build_network_cellml(net, name="m"))
+    from pharmacolib.export.network import runner_words
     (tmp_path / "run_m.py").write_text(cellml._RUNNER_NETWORK_PY.format(
-        name="m", tstop=24, outs=net["labels"],
+        **runner_words(net), name="m", tstop=24, outs=net["labels"],
         edges=[net["dose_start"], net["dose_start"] + net["dose_duration"]])
         .replace("2001)", "48001)"))
     subprocess.run(["python", str(tmp_path / "run_m.py")], check=True, capture_output=True)

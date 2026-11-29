@@ -30,7 +30,7 @@ kinetic law with the identical construct, so the two formats stay in step.
 Each model also gets a headless runner (run_{name}.py) that simulates it and writes
 {name}.csv, {name}.json and {name}.png next to the .cellml — the same shape export.sbml
 emits. scripts/cellml/runcellml.sh is the general-purpose equivalent for any CellML file.
-Both need `pip install libcellml`.
+Both need `pip install libcellml` (0.6 or 0.7+).
 
 Usage:
   python -m pharmacolib.export.cellml tolvaptan
@@ -44,7 +44,7 @@ from xml.sax.saxutils import escape
 
 from pharmacolib import paths
 from pharmacolib.pk.engineer_agent import check_pk_params, slugify
-from pharmacolib.export.matlab import pk_params_from_record, _model_name
+from pharmacolib.export.matlab import output_points, pk_params_canonical, pk_params_from_record, _model_name
 from pharmacolib.export.network import model_network, runner_words
 from pharmacolib.pk.engineer_agent import simulation_horizon
 
@@ -312,48 +312,79 @@ from scipy.integrate import solve_ivp
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "{name}")
 
-# CellML -> Python. libCellML validates and analyses first; either failing means the model is
-# not a solvable ODE system and there is nothing to simulate.
+# CellML -> Python with libCellML; validation or analysis failing means the model is not a
+# solvable ODE system. The generated code's API changed in libCellML 0.7 (separate constant,
+# computed-constant and algebraic arrays; implementationCode(model, profile)): both are handled,
+# so this runs with libCellML 0.6 and 0.7+.
+NAME = os.path.basename(BASE)
 model = lc.Parser().parseModel(open(BASE + ".cellml").read())
 validator = lc.Validator(); validator.validateModel(model)
 if validator.errorCount():
-    raise SystemExit("{name}.cellml is not valid: " + validator.error(0).description())
+    raise SystemExit(NAME + ".cellml is not valid: " + validator.error(0).description())
 analyser = lc.Analyser(); analyser.analyseModel(model)
 if analyser.errorCount():
-    raise SystemExit("{name}.cellml is not solvable: " + analyser.error(0).description())
+    raise SystemExit(NAME + ".cellml is not solvable: " + analyser.error(0).description())
+profile = lc.GeneratorProfile(lc.GeneratorProfile.Profile.PYTHON)
 generator = lc.Generator()
-generator.setProfile(lc.GeneratorProfile(lc.GeneratorProfile.Profile.PYTHON))
-generator.setModel(analyser.model())
-
+if hasattr(generator, "setModel"):                         # libCellML < 0.7
+    generator.setProfile(profile)
+    generator.setModel(analyser.model())
+    code = generator.implementationCode()
+else:                                                      # libCellML >= 0.7
+    code = generator.implementationCode(analyser.analyserModel(), profile)
 ns = {{}}
-exec(compile(generator.implementationCode(), "<generated>", "exec"), ns)
-states = ns["create_states_array"]()
-variables = ns["create_variables_array"]()
-ns["initialise_variables"](states, ns["create_states_array"](), variables)
-ns["compute_computed_constants"](variables)
+exec(compile(code, "<generated>", "exec"), ns)
+new_states = ns["create_states_array"]
+if "create_variables_array" in ns:                         # < 0.7: one variables array
+    states, _v = new_states(), ns["create_variables_array"]()
+    ns["initialise_variables"](states, new_states(), _v)
+    ns["compute_computed_constants"](_v)
+    _names = [i["name"] for i in ns.get("VARIABLE_INFO", [])]
 
-def rhs(t, y):
-    r = ns["create_states_array"]()
-    ns["compute_rates"](t, list(y), r, variables)
-    return list(r)
+    def rhs(t, y):
+        r = new_states()
+        ns["compute_rates"](t, list(y), r, _v)
+        return list(r)
 
-t_eval = np.linspace(0.0, {tstop}, 500)
+    def values_at(t, y):
+        v = list(_v)
+        ns["compute_variables"](t, list(y), new_states(), v)
+        return dict(zip(_names, v))
+else:
+    _pick = lambda *ks: next(ns[k] for k in ks if k in ns)   # noqa: E731
+    states, _r0 = new_states(), new_states()
+    _c = ns["create_constants_array"]()
+    _cc = ns["create_computed_constants_array"]()
+    _a = _pick("create_algebraic_variables_array", "create_algebraic_array")()
+    _pick("initialise_arrays", "initialise_variables")(states, _r0, _c, _cc, _a)
+    ns["compute_computed_constants"](0.0, states, _r0, _c, _cc, _a)
+    _info = (ns.get("CONSTANT_INFO", []), ns.get("COMPUTED_CONSTANT_INFO", []),
+             ns.get("ALGEBRAIC_VARIABLE_INFO", ns.get("ALGEBRAIC_INFO", [])))
+
+    def rhs(t, y):
+        r = new_states()
+        ns["compute_rates"](t, list(y), r, _c, _cc, _a)
+        return list(r)
+
+    def values_at(t, y):
+        a = list(_a)
+        ns["compute_variables"](t, list(y), new_states(), _c, _cc, a)
+        out = {{}}
+        for info, arr in zip(_info, (_c, _cc, a)):
+            out.update({{i["name"]: x for i, x in zip(info, arr)}})
+        return out
+
+t_eval = np.linspace(0.0, {tstop}, {npts})
 sol = solve_ivp(rhs, (0.0, {tstop}), list(states), t_eval=t_eval,
                 method="LSODA", rtol=1e-8, atol=1e-10)
 if not sol.success:
     raise SystemExit("integration failed: " + sol.message)
 
 # Cc is algebraic (Cc = A_central/Vc), so it is recomputed along the trajectory rather than
-# integrated; its slot comes from the generated VARIABLE_INFO.
-names = [v.get("name") if isinstance(v, dict) else str(v) for v in ns.get("VARIABLE_INFO", [])]
-idx = names.index("Cc") if "Cc" in names else None
-if idx is None:
+# integrated.
+if "Cc" not in values_at(0.0, states):
     raise SystemExit("no Cc variable in {name}.cellml")
-Cc = []
-for k, tk in enumerate(sol.t):
-    v = list(variables)
-    ns["compute_variables"](tk, list(sol.y[:, k]), ns["create_states_array"](), v)
-    Cc.append(float(v[idx]))
+Cc = [float(values_at(tk, sol.y[:, k])["Cc"]) for k, tk in enumerate(sol.t)]
 t = [float(x) for x in sol.t]
 
 # machine-readable outputs
@@ -394,27 +425,67 @@ BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "{name}")
 OUT = {outs!r}                        # output -> molecule
 EDGES = {edges!r}                     # the dose pulse [h]: integrated piecewise across it
 
+# CellML -> Python with libCellML; validation or analysis failing means the model is not a
+# solvable ODE system. The generated code's API changed in libCellML 0.7 (separate constant,
+# computed-constant and algebraic arrays; implementationCode(model, profile)): both are handled,
+# so this runs with libCellML 0.6 and 0.7+.
+NAME = os.path.basename(BASE)
 model = lc.Parser().parseModel(open(BASE + ".cellml").read())
 validator = lc.Validator(); validator.validateModel(model)
 if validator.errorCount():
-    raise SystemExit("{name}.cellml is not valid: " + validator.error(0).description())
+    raise SystemExit(NAME + ".cellml is not valid: " + validator.error(0).description())
 analyser = lc.Analyser(); analyser.analyseModel(model)
 if analyser.errorCount():
-    raise SystemExit("{name}.cellml is not solvable: " + analyser.error(0).description())
+    raise SystemExit(NAME + ".cellml is not solvable: " + analyser.error(0).description())
+profile = lc.GeneratorProfile(lc.GeneratorProfile.Profile.PYTHON)
 generator = lc.Generator()
-generator.setProfile(lc.GeneratorProfile(lc.GeneratorProfile.Profile.PYTHON))
-generator.setModel(analyser.model())
+if hasattr(generator, "setModel"):                         # libCellML < 0.7
+    generator.setProfile(profile)
+    generator.setModel(analyser.model())
+    code = generator.implementationCode()
+else:                                                      # libCellML >= 0.7
+    code = generator.implementationCode(analyser.analyserModel(), profile)
 ns = {{}}
-exec(compile(generator.implementationCode(), "<generated>", "exec"), ns)
-states = ns["create_states_array"]()
-variables = ns["create_variables_array"]()
-ns["initialise_variables"](states, ns["create_states_array"](), variables)
-ns["compute_computed_constants"](variables)
+exec(compile(code, "<generated>", "exec"), ns)
+new_states = ns["create_states_array"]
+if "create_variables_array" in ns:                         # < 0.7: one variables array
+    states, _v = new_states(), ns["create_variables_array"]()
+    ns["initialise_variables"](states, new_states(), _v)
+    ns["compute_computed_constants"](_v)
+    _names = [i["name"] for i in ns.get("VARIABLE_INFO", [])]
 
-def rhs(t, y):
-    r = ns["create_states_array"]()
-    ns["compute_rates"](t, list(y), r, variables)
-    return list(r)
+    def rhs(t, y):
+        r = new_states()
+        ns["compute_rates"](t, list(y), r, _v)
+        return list(r)
+
+    def values_at(t, y):
+        v = list(_v)
+        ns["compute_variables"](t, list(y), new_states(), v)
+        return dict(zip(_names, v))
+else:
+    _pick = lambda *ks: next(ns[k] for k in ks if k in ns)   # noqa: E731
+    states, _r0 = new_states(), new_states()
+    _c = ns["create_constants_array"]()
+    _cc = ns["create_computed_constants_array"]()
+    _a = _pick("create_algebraic_variables_array", "create_algebraic_array")()
+    _pick("initialise_arrays", "initialise_variables")(states, _r0, _c, _cc, _a)
+    ns["compute_computed_constants"](0.0, states, _r0, _c, _cc, _a)
+    _info = (ns.get("CONSTANT_INFO", []), ns.get("COMPUTED_CONSTANT_INFO", []),
+             ns.get("ALGEBRAIC_VARIABLE_INFO", ns.get("ALGEBRAIC_INFO", [])))
+
+    def rhs(t, y):
+        r = new_states()
+        ns["compute_rates"](t, list(y), r, _c, _cc, _a)
+        return list(r)
+
+    def values_at(t, y):
+        a = list(_a)
+        ns["compute_variables"](t, list(y), new_states(), _c, _cc, a)
+        out = {{}}
+        for info, arr in zip(_info, (_c, _cc, a)):
+            out.update({{i["name"]: x for i, x in zip(info, arr)}})
+        return out
 
 t_eval = np.linspace(0.0, {tstop}, 2001)
 cuts = sorted({{0.0, {tstop}, *[e for e in EDGES if 0.0 < e < {tstop}]}})
@@ -428,13 +499,11 @@ for a, b in zip(cuts[:-1], cuts[1:]):
     keep = np.isin(sol.t, t_eval) & ((sol.t > a) if ts else True)
     ts += list(sol.t[keep]); ys += list(sol.y[:, keep].T); y0 = list(sol.y[:, -1])
 
-names = [v.get("name") if isinstance(v, dict) else str(v) for v in ns.get("VARIABLE_INFO", [])]
 cols = {{o: [] for o in OUT}}
 for tk, yk in zip(ts, ys):
-    v = list(variables)
-    ns["compute_variables"](tk, list(yk), ns["create_states_array"](), v)
+    v = values_at(tk, yk)
     for o in OUT:
-        cols[o].append(float(v[names.index(o)]))
+        cols[o].append(float(v[o]))
 t = [float(x) for x in ts]
 
 with open(BASE + ".csv", "w") as f:
@@ -502,7 +571,7 @@ def export_drug(drug: str, *, out_root: Path | None = None, tstop: float = 24.0,
             stats["written"] += 1
             print(f"[cellml] {name}  ({net['template']}, {len(net['outputs'])} molecules)")
             continue
-        p = pk_params_from_record(rec, weight=weight, drug=drug)
+        p = pk_params_canonical(rec, drug=drug, stem=stem, population=population, weight=weight)
         if p is None:
             print(f"[cellml] skip {uid} — no usable Vc/CL")
             stats["skipped"] += 1
@@ -522,7 +591,7 @@ def export_drug(drug: str, *, out_root: Path | None = None, tstop: float = 24.0,
         rec_tstop = round(max(tstop, simulation_horizon(rec)[0] / 3600.0), 3)
         if runner:
             (base / f"run_{name}.py").write_text(
-                _RUNNER_PY.format(name=name, tstop=rec_tstop), encoding="utf-8")
+                _RUNNER_PY.format(name=name, tstop=rec_tstop, npts=output_points(p, rec_tstop)), encoding="utf-8")
         stats["written"] += 1
         print(f"[cellml] {name}  ({_model_family(p)})")
 

@@ -395,7 +395,11 @@ figure;
 {obs}
 xlabel('time (h)'); ylabel('concentration (kg/m^3 = g/L)'); legend show; grid on;
 title('{s.name}');
-writematrix([t, y], '{s.name}.csv');
+% fopen/fprintf, not writematrix: GNU Octave has no writematrix
+M = [t, y];
+fid = fopen('{s.name}.csv', 'w');
+fprintf(fid, [repmat('%.10g,', 1, size(M, 2) - 1) '%.10g\\n'], M.');
+fclose(fid);
 fprintf('wrote {s.name}.csv (%d rows)\\n', size(t, 1));
 """
 

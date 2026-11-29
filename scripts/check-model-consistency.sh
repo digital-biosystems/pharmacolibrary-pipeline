@@ -19,7 +19,7 @@
 #   --toxins         with no --drug/--group: include every toxin (default: drugs only;
 #                    --group toxins or --group tg-* selects toxins on their own)
 #   --group LABEL    a run group or panel (repeatable); a bare ATC label gets the dg- prefix
-#   --python PY      interpreter with fmpy, libroadrunner, "libcellml<0.7", scipy, numpy, pyyaml
+#   --python PY      interpreter with fmpy, libroadrunner, libcellml, scipy, numpy, pyyaml
 #                    (default: $PYTHON, else python3)
 #   --out DIR        tables (report.md, summary.tsv) and run.log
 #                    (default: <kb>/_eval/format_consistency/reports/<selection>-<timestamp>)
@@ -98,7 +98,7 @@ fi
 # Simulators the interpreter lacks are skipped by the module, not failed: say so up front.
 missing="$("$PY" - <<'EOF'
 import importlib.util
-need = {"fmpy": "fmpy", "roadrunner": "libroadrunner", "libcellml": '"libcellml<0.7"', "scipy": "scipy", "yaml": "pyyaml"}
+need = {"fmpy": "fmpy", "roadrunner": "libroadrunner", "libcellml": "libcellml", "scipy": "scipy", "yaml": "pyyaml"}
 print(" ".join(p for m, p in need.items() if importlib.util.find_spec(m) is None))
 EOF
 )"
@@ -106,8 +106,11 @@ if [ -n "$missing" ]; then
   echo "check-model-consistency: $PY lacks: $missing — those formats are skipped" >&2
   echo "  pip install $missing" >&2
 fi
-"$PY" -c 'import libcellml, sys; sys.exit(0 if hasattr(libcellml.Generator(), "setProfile") else 1)' 2>/dev/null \
-  || [ -n "$missing" ] || echo "check-model-consistency: libcellml >= 0.7 — the shipped CellML scripts need \"libcellml<0.7\"" >&2
+# CellML runners written before the libCellML 0.7 port call the 0.6 API (Generator.setProfile);
+# with 0.7+ they fail until their drug's exports are regenerated.
+if "$PY" -c 'import libcellml, sys; sys.exit(0 if hasattr(libcellml.Generator(), "setProfile") else 1)' 2>/dev/null; then :; else
+  [ -n "$missing" ] || echo "check-model-consistency: libcellml >= 0.7 — CellML runners older than the 0.7 port fail until regenerated" >&2
+fi
 command -v docker >/dev/null || echo "check-model-consistency: no docker — pass --omc-docker none / --octave-docker none to use omc / octave-cli on PATH" >&2
 command -v node >/dev/null || echo "check-model-consistency: no node — the wasm format is skipped" >&2
 

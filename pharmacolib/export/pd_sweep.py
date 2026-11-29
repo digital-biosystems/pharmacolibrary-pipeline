@@ -261,7 +261,11 @@ E0 = p.E0; Emax = p.Emax; slope = p.slope;
 response = {expr_m};
 figure; plot(exposure, response, 'LineWidth', 1.5); grid on;
 xlabel('exposure [{xunit}]'); ylabel('response [{yunit}]'); title('{name}', 'Interpreter', 'none');
-writematrix([exposure(:) response(:)], '{name}.csv');
+% fopen/fprintf, not writematrix: GNU Octave has no writematrix
+M = [exposure(:) response(:)];
+fid = fopen('{name}.csv', 'w');
+fprintf(fid, [repmat('%.10g,', 1, size(M, 2) - 1) '%.10g\\n'], M.');
+fclose(fid);
 '''
 
 
