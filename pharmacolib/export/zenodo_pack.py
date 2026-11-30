@@ -140,8 +140,9 @@ def _dump(obj) -> bytes:
                      default_flow_style=False).encode("utf-8")
 
 
-# {"git": short commit, "git_url": commit URL} of the public repository, set by main() when the stage
-# stamps name the history of a predecessor checkout (--stage-repo); empty otherwise.
+# {"git": short commit, "git_url": commit URL, "development": {commits}} of the public repository, set
+# by main() when stage stamps name the history of a predecessor checkout (--stage-repo); empty
+# otherwise. Only stamps naming a commit in "development" are rewritten.
 _PUBLIC_STAMP: dict = {}
 
 
@@ -151,7 +152,8 @@ def public_stamps(data: bytes) -> bytes:
     The stamps of the knowledge base name commits of the development history that preceded the public
     repository. Each stage keeps that commit as `development_commit` (with '+dirty' when the tree
     differed) and gets `git` / `git_url` naming the release commit of the public repository, which
-    holds the same code without the earlier history. Unchanged when no public commit is set."""
+    holds the same code without the earlier history. A stage that ran in this repository already
+    names a public commit and is left as it is. Unchanged when no public commit is set."""
     if not _PUBLIC_STAMP:
         return data
     try:
@@ -162,7 +164,8 @@ def public_stamps(data: bytes) -> bytes:
         return data
     out: dict = {}
     for stage, st in doc.items():
-        if not isinstance(st, dict) or not st.get("git"):
+        if (not isinstance(st, dict) or not st.get("git")
+                or str(st["git"]).split("+")[0] not in _PUBLIC_STAMP.get("development", set())):
             out[stage] = st
             continue
         new: dict = {}
@@ -1377,12 +1380,16 @@ def main() -> int:
     if args.dataset == "research":
         stage_info = rm.stage_commits(rm.read_stamps(dirs), args.stage_repo)
         if args.stage_repo and info.get("git_commit_url"):
-            _PUBLIC_STAMP.update({"git": str(info["git_commit"])[:8], "git_url": info["git_commit_url"]})
+            dev = {r["commit"] for rows_ in stage_info.values() for r in rows_ if r["repo"] == "development"}
+            _PUBLIC_STAMP.update({"git": str(info["git_commit"])[:8], "git_url": info["git_commit_url"],
+                                  "development": dev})
             info["stage_commits_note"] = (
-                "stage_commits lists the commits of the development history that preceded this repository "
-                "(the 'development_commit' of each _stage_stamps.yaml); that history is not in the public "
-                "repository, whose release commit holds the same code. The shipped stamps name the release "
-                "commit as 'git' and 'git_url'.")
+                "stage_commits lists the commits the stage stamps name. 'repo' says where each one is: "
+                "'release' is this repository; 'development' is the development history that preceded it "
+                "(the 'development_commit' of a _stage_stamps.yaml), which is not in the public repository, "
+                "whose release commit holds the same code. A shipped stamp naming a development commit "
+                "names the release commit as 'git' and 'git_url'; a stamp naming a release commit is "
+                "unchanged.")
         problems = rm.stage_commit_problems(stage_info)
         for pr in problems:
             print(f"[zenodo_pack] {pr}")

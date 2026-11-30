@@ -165,8 +165,17 @@ def test_stage_commits_flag_dirty_and_unknown():
                            "drug_y": {"scholar": {"git": "dc2f5d61+dirty"}}})
     s = sc["scholar"][0]
     assert s["commit"] == "dc2f5d61" and s["drugs"] == 2 and s["dirty"] is True
-    assert sc["engineer"][0]["in_repo"] is False
+    assert sc["engineer"][0]["in_repo"] is False and sc["engineer"][0]["repo"] == ""
     assert any("not in the repository" in p for p in rm.stage_commit_problems(sc))
+
+
+def test_stage_commits_look_in_this_repository_before_the_stage_repo(tmp_path):
+    import subprocess
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    head = rm.git_state()["commit"][:8]
+    sc = rm.stage_commits({"drug_x": {"engineer": {"git": head}, "scholar": {"git": "ffffffffff"}}}, tmp_path)
+    assert sc["engineer"][0]["in_repo"] is True and sc["engineer"][0]["repo"] == "release"
+    assert sc["scholar"][0]["in_repo"] is False and sc["scholar"][0]["repo"] == ""
 
 
 def test_data_dictionary_documents_every_check_and_q_code(tmp_path):
@@ -265,8 +274,13 @@ def test_stage_stamps_name_the_public_commit_and_keep_the_development_commit(mon
                      "reviewer": {"finished_at": "t2", "git": "deae1d3b+dirty"}}, sort_keys=False).encode()
     monkeypatch.setattr(zp, "_PUBLIC_STAMP", {})
     assert zp.public_stamps(raw) == raw                       # no public commit: untouched
-    monkeypatch.setattr(zp, "_PUBLIC_STAMP", {"git": "8c8380fa", "git_url": "https://github.com/o/r/commit/8c8380fa"})
+    raw = yaml.dump({"scholar": {"finished_at": "t1", "git": "9286dbd7", "model": "m"},
+                     "reviewer": {"finished_at": "t2", "git": "deae1d3b+dirty"},
+                     "engineer": {"finished_at": "t3", "git": "a282c61"}}, sort_keys=False).encode()
+    monkeypatch.setattr(zp, "_PUBLIC_STAMP", {"git": "8c8380fa", "git_url": "https://github.com/o/r/commit/8c8380fa",
+                                              "development": {"9286dbd7", "deae1d3b"}})
     out = yaml.safe_load(zp.public_stamps(raw))
+    assert out["engineer"] == {"finished_at": "t3", "git": "a282c61"}   # ran in this repository: kept
     assert out["scholar"] == {"finished_at": "t1", "git": "8c8380fa",
                               "git_url": "https://github.com/o/r/commit/8c8380fa",
                               "development_commit": "9286dbd7", "model": "m"}

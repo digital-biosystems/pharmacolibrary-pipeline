@@ -87,10 +87,14 @@ def commit_known(rev: str, repo: Path | str | None = None) -> tuple[bool, bool]:
 
 
 def stage_commits(stamp_docs: dict[str, dict], repo: Path | str | None = None) -> dict:
-    """{stage: [{commit, dirty, drugs, in_repo, pushed}], ...} from {drug: stamps}.
+    """{stage: [{commit, dirty, drugs, in_repo, pushed, repo}], ...} from {drug: stamps}.
 
     A stamp `a7a8aa91+dirty` names the commit the stage ran on and says the working tree
-    differed from it. Such a stamp cannot be re-created from the repository."""
+    differed from it. Such a stamp cannot be re-created from the repository.
+
+    Each commit is looked up in this repository first and then in `repo` (the development
+    checkout that preceded it), so a knowledge base whose stages ran in both histories passes.
+    `repo` is "release" (this repository), "development" (`repo`) or "" (neither)."""
     count: dict[str, Counter] = defaultdict(Counter)
     for stamps in stamp_docs.values():
         for stage, st in (stamps or {}).items():
@@ -101,9 +105,13 @@ def stage_commits(stamp_docs: dict[str, dict], repo: Path | str | None = None) -
     for stage, c in sorted(count.items()):
         rows = []
         for g, n in sorted(c.items(), key=lambda kv: (-kv[1], kv[0])):
-            exists, pushed = commit_known(g, repo)
+            exists, pushed = commit_known(g)
+            where = "release" if exists else ""
+            if not exists and repo:
+                exists, pushed = commit_known(g, repo)
+                where = "development" if exists else ""
             rows.append({"commit": g.split("+")[0], "dirty": g.endswith("+dirty"), "drugs": n,
-                         "in_repo": exists, "pushed": pushed})
+                         "in_repo": exists, "pushed": pushed, "repo": where})
         out[stage] = rows
     return out
 
