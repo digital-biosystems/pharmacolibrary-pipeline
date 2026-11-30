@@ -69,10 +69,9 @@ def git_state() -> dict:
             "pushed": bool(branches), "remote_branches": branches}
 
 
-def commit_known(rev: str, repo: Path | str | None = None) -> tuple[bool, bool]:
-    """(the commit exists in the repository, a remote branch contains it). `repo` names another
-    checkout, for stage stamps that were written in the development repository."""
-    cwd = Path(repo) if repo else paths.REPO_ROOT
+def commit_known(rev: str) -> tuple[bool, bool]:
+    """(the commit exists in this repository, a remote branch contains it)."""
+    cwd = paths.REPO_ROOT
     rev = str(rev or "").split("+")[0]
     if not rev:
         return False, False
@@ -86,15 +85,11 @@ def commit_known(rev: str, repo: Path | str | None = None) -> tuple[bool, bool]:
     return True, bool(out.stdout.strip())
 
 
-def stage_commits(stamp_docs: dict[str, dict], repo: Path | str | None = None) -> dict:
-    """{stage: [{commit, dirty, drugs, in_repo, pushed, repo}], ...} from {drug: stamps}.
+def stage_commits(stamp_docs: dict[str, dict]) -> dict:
+    """{stage: [{commit, dirty, drugs, in_repo, pushed}], ...} from {drug: stamps}.
 
     A stamp `a7a8aa91+dirty` names the commit the stage ran on and says the working tree
-    differed from it. Such a stamp cannot be re-created from the repository.
-
-    Each commit is looked up in this repository first and then in `repo` (the development
-    checkout that preceded it), so a knowledge base whose stages ran in both histories passes.
-    `repo` is "release" (this repository), "development" (`repo`) or "" (neither)."""
+    differed from it. Such a stamp cannot be re-created from the repository."""
     count: dict[str, Counter] = defaultdict(Counter)
     for stamps in stamp_docs.values():
         for stage, st in (stamps or {}).items():
@@ -106,12 +101,8 @@ def stage_commits(stamp_docs: dict[str, dict], repo: Path | str | None = None) -
         rows = []
         for g, n in sorted(c.items(), key=lambda kv: (-kv[1], kv[0])):
             exists, pushed = commit_known(g)
-            where = "release" if exists else ""
-            if not exists and repo:
-                exists, pushed = commit_known(g, repo)
-                where = "development" if exists else ""
             rows.append({"commit": g.split("+")[0], "dirty": g.endswith("+dirty"), "drugs": n,
-                         "in_repo": exists, "pushed": pushed, "repo": where})
+                         "in_repo": exists, "pushed": pushed})
         out[stage] = rows
     return out
 

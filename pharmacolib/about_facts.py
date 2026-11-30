@@ -34,7 +34,7 @@ from pharmacolib import paths
 
 WIKIPEDIA_FILE = "wikipedia.yaml"
 LEAD_MAX_CHARS = 2200
-UA = "Pharmacolibrary/1.0 (https://github.com/digital-biosystems/pharmacolibrary-dev)"
+UA = "Pharmacolibrary/1.0 (https://github.com/digital-biosystems/pharmacolibrary-pipeline)"
 
 # ── routes ───────────────────────────────────────────────────────────────────────────────
 # canonical route → (case-insensitive words, case-sensitive abbreviations) a sentence uses

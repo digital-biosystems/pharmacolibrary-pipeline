@@ -119,7 +119,7 @@ def fetch(dirs: list[Path], *, force: bool = False) -> int:
                 time.sleep(wait)
             last[0] = time.monotonic()
             r = requests.get(url, params=params, timeout=30, headers={
-                "User-Agent": "Pharmacolibrary/1.0 (https://github.com/digital-biosystems/pharmacolibrary-dev)"})
+                "User-Agent": "Pharmacolibrary/1.0 (https://github.com/digital-biosystems/pharmacolibrary-pipeline)"})
             if r.status_code == 429 or r.status_code >= 500:
                 ra = r.headers.get("Retry-After", "")
                 time.sleep(float(ra) if ra.isdigit() else 30.0)

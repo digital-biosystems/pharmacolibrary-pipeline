@@ -185,7 +185,7 @@ def enrich(drug_dir: Path, *, force: bool = False, get=None) -> bool:
 
         def get(url, *, params):
             response = requests.get(url, params=params, timeout=30, headers={
-                "User-Agent": "Pharmacolibrary/1.0 (https://github.com/digital-biosystems/pharmacolibrary-dev)",
+                "User-Agent": "Pharmacolibrary/1.0 (https://github.com/digital-biosystems/pharmacolibrary-pipeline)",
             })
             response.raise_for_status()
             return response.json()

@@ -165,17 +165,14 @@ def test_stage_commits_flag_dirty_and_unknown():
                            "drug_y": {"scholar": {"git": "dc2f5d61+dirty"}}})
     s = sc["scholar"][0]
     assert s["commit"] == "dc2f5d61" and s["drugs"] == 2 and s["dirty"] is True
-    assert sc["engineer"][0]["in_repo"] is False and sc["engineer"][0]["repo"] == ""
+    assert sc["engineer"][0]["in_repo"] is False
     assert any("not in the repository" in p for p in rm.stage_commit_problems(sc))
 
 
-def test_stage_commits_look_in_this_repository_before_the_stage_repo(tmp_path):
-    import subprocess
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+def test_stage_commits_find_this_repository_s_commits():
     head = rm.git_state()["commit"][:8]
-    sc = rm.stage_commits({"drug_x": {"engineer": {"git": head}, "scholar": {"git": "ffffffffff"}}}, tmp_path)
-    assert sc["engineer"][0]["in_repo"] is True and sc["engineer"][0]["repo"] == "release"
-    assert sc["scholar"][0]["in_repo"] is False and sc["scholar"][0]["repo"] == ""
+    sc = rm.stage_commits({"drug_x": {"engineer": {"git": head}}})
+    assert sc["engineer"][0]["in_repo"] is True
 
 
 def test_data_dictionary_documents_every_check_and_q_code(tmp_path):
@@ -267,21 +264,18 @@ INFO_FOR_LINK = {"created": "2026-11-26T00:00:00+00:00", "snapshot_date": "2026-
                  "git_commit": "abc1234", "git_tag": "v26.11-rc14", "git_dirty": False, "allow_dirty": False}
 
 
-def test_stage_stamps_name_the_public_commit_and_keep_the_development_commit(monkeypatch):
+def test_shipped_stage_stamps_link_their_pipeline_commit(monkeypatch):
     import yaml
     from pharmacolib.export import zenodo_pack as zp
-    raw = yaml.dump({"scholar": {"finished_at": "t1", "git": "9286dbd7", "model": "m"},
-                     "reviewer": {"finished_at": "t2", "git": "deae1d3b+dirty"}}, sort_keys=False).encode()
+    raw = yaml.dump({"scholar": {"finished_at": "t1", "git": "1dae59b", "development_commit": "9286dbd7",
+                                 "model": "m"},
+                     "reviewer": {"finished_at": "t2", "git": "a282c61+dirty"}}, sort_keys=False).encode()
     monkeypatch.setattr(zp, "_PUBLIC_STAMP", {})
-    assert zp.public_stamps(raw) == raw                       # no public commit: untouched
-    raw = yaml.dump({"scholar": {"finished_at": "t1", "git": "9286dbd7", "model": "m"},
-                     "reviewer": {"finished_at": "t2", "git": "deae1d3b+dirty"},
-                     "engineer": {"finished_at": "t3", "git": "a282c61"}}, sort_keys=False).encode()
-    monkeypatch.setattr(zp, "_PUBLIC_STAMP", {"git": "8c8380fa", "git_url": "https://github.com/o/r/commit/8c8380fa",
-                                              "development": {"9286dbd7", "deae1d3b"}})
+    assert zp.public_stamps(raw) == raw                       # no repository URL: untouched
+    monkeypatch.setattr(zp, "_PUBLIC_STAMP", {"repo_url": "https://github.com/o/r"})
     out = yaml.safe_load(zp.public_stamps(raw))
-    assert out["engineer"] == {"finished_at": "t3", "git": "a282c61"}   # ran in this repository: kept
-    assert out["scholar"] == {"finished_at": "t1", "git": "8c8380fa",
-                              "git_url": "https://github.com/o/r/commit/8c8380fa",
+    assert out["scholar"] == {"finished_at": "t1", "git": "1dae59b",
+                              "git_url": "https://github.com/o/r/commit/1dae59b",
                               "development_commit": "9286dbd7", "model": "m"}
-    assert out["reviewer"]["development_commit"] == "deae1d3b+dirty" and out["reviewer"]["git"] == "8c8380fa"
+    assert out["reviewer"] == {"finished_at": "t2", "git": "a282c61+dirty",
+                               "git_url": "https://github.com/o/r/commit/a282c61"}

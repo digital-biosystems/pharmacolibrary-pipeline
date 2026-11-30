@@ -1165,7 +1165,7 @@ def benchmark_page(history_path=None) -> str:
         f'<th>failed</th><th>git</th><th>truth</th></tr></thead><tbody>{run_rows}</tbody></table></div>\n'
         f'<p class="pnote">The same results, per domain and with charts, are on the local dashboard\'s '
         f'Benchmarks page; the history is <code>data/benchmarks/history.jsonl</code> in the '
-        f'<a href="https://github.com/digital-biosystems/pharmacolibrary-dev">code repository</a>.</p>\n')
+        f'<a href="https://github.com/digital-biosystems/pharmacolibrary-pipeline">code repository</a>.</p>\n')
 
 
 def write_benchmarks(docs_dir: Path, *, history_path=None) -> list[str]:
