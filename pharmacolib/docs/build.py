@@ -4132,6 +4132,9 @@ def _render_detail_page(a: Artifacts, slug: str, r: dict, docs_dir: Path) -> str
                  "values as extracted, **not verified**. Any model or simulator on the other "
                  "tabs runs on these numbers.")
         L.append("")
+    prov = _provenance_panel(a, slug, r, docs_dir, real) if real else None
+    if prov:
+        L += [prov[0], ""]
     if real:
         table = _md_table(["label", "parameter", "value", "unit", "RSE%", "covariates", "IIV"],
                           [[_cell(p.get("label_verbatim")), _cell(p.get("name")),
@@ -4140,6 +4143,8 @@ def _render_detail_page(a: Artifacts, slug: str, r: dict, docs_dir: Path) -> str
                             _cell(_covariate_text(p.get("covariate_effects"))), _iiv_text(p)]
                            for p in real], keep=("value", "unit"))
         L += table
+        if prov:
+            L += ([] if L[-1] == "" else [""]) + [prov[1], ""]
     else:
         L.append("_No resolved parameters._\n")
     L += _phenotype_values_table(r.get("phenotype_supplements") or [])
@@ -4238,6 +4243,37 @@ def _render_detail_page(a: Artifacts, slug: str, r: dict, docs_dir: Path) -> str
              + "</sub>")
     L.append("")
     return "\n".join(L)
+
+
+def _provenance_panel(a: "Artifacts", slug: str, r: dict, docs_dir: Path,
+                      real: list[dict]) -> tuple[str, str] | None:
+    """The two lines that make the parameter table a picker for <dbs-provenance>: a hidden
+    marker placed before the table naming each row's parameter key, and the folded panel
+    after it. Writes the record's _provenance.json beside its other per-model files.
+
+    The marker is a separate element, not a wrapper: docsify does not re-enter markdown inside
+    an HTML block, so a <div> around the table would print it as text. pk-provenance-hook.js
+    finds the table that follows the marker, makes its rows selectable, and sets the panel's
+    `param` attribute; `?param=<key>` in the route opens the panel on that parameter. Both
+    lines are ONE line each: a custom tag split across lines is not an HTML block in
+    CommonMark and would not upgrade. None for a record without stage provenance (curated).
+    """
+    from pharmacolib.docs import provenance as _prov
+    try:
+        doc = _prov.record_doc(a, slug, r)
+    except Exception as e:                       # noqa: BLE001 - a page renders without it
+        print(f"[provenance] {slug} {r.get('model_id')}: {type(e).__name__}: {e}")
+        return None
+    if not doc:
+        return None
+    name = _prov.write_doc(docs_dir, _page_dir(slug), doc)
+    keys = {id(p): k for p, _, k in _prov.keyed_params(r)}
+    row_keys = " ".join(keys.get(id(p), "-") for p in real)
+    href = f"drugs/{_page_dir(slug)}/{r['model_id']}/{name}"
+    return (f'<div class="pk-prov-rows" hidden data-keys="{_attr(row_keys)}"></div>',
+            '<details class="pk-provenance"><summary>Parameter provenance: select a row of '
+            'the table to trace its value from the paper to the model</summary>'
+            f'<dbs-provenance srcurl="{_attr(href)}" list="off"></dbs-provenance></details>')
 
 
 def _has_value(p: dict) -> bool:
