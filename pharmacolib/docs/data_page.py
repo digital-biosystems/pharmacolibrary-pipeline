@@ -19,7 +19,7 @@ from pharmacolib import paths
 # records are still being filled and Zenodo's own totals differ from the descriptions.
 ZENODO_VERSION = "26.11"
 ZENODO_RECORDS = (
-    ("Research dataset", "24119263", "0.58 GB, 2 tar.gz shards (1.4 GB unpacked)", "CC BY 4.0",
+    ("Research dataset", "24119263", "0.59 GB, 2 tar.gz shards (1.7 GB unpacked)", "CC BY 4.0",
      "Per-drug records of population pharmacokinetic, pharmacodynamic and pharmacogenomic "
      "models extracted from published papers, with the provenance of every value, the "
      "automatic reviewer's verdicts and the simulation models. Start here."),
