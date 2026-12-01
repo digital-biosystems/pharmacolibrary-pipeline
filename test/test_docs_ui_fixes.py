@@ -36,7 +36,8 @@ def test_report_link_for_pd_record_and_drug_page():
     pd = b._report_link("metformin", {"id": "pd_Mehta_2022_autophagy", "stem": "Mehta_2022"})
     assert "Report a problem with this record" in pd and "pd_Mehta_2022_autophagy" in pd
     page = b._report_link("metformin")
-    assert "Report a problem with this page" in page and "issues/new" in page
+    assert "Report a problem with this page" in page and '<a href="#/issues?title=%5Bmetformin%5D&amp;body=' in page
+    assert "github.com" not in page                    # the tracker is named only by /issues
 
 
 def test_uptake_transporters_leave_absorption_outside_the_gut():

@@ -566,6 +566,14 @@ def review_pages(entries: dict) -> dict[str, str]:
     return pages
 
 
+def _write_issues(docs_dir: Path, *, force: bool, written: list, skipped: list) -> None:
+    """issues.md and issues/index.html: the site's one address for questions and problem
+    reports, forwarding to the tracker (pharmacolib.docs.issues)."""
+    from pharmacolib.docs.issues import pages
+    for rel, content in pages().items():
+        _write(Path(docs_dir) / rel, content, force=force, written=written, skipped=skipped)
+
+
 def _write_review(docs_dir: Path, *, force: bool, written: list, skipped: list) -> None:
     from pharmacolib.docs.nav import read_index_store
     pages = review_pages(read_index_store(Path(docs_dir)))
@@ -874,6 +882,7 @@ def build_aggregates(*, docs_dir: Path | None = None, force: bool = False) -> di
         if tiles:
             _write_pipeline(docs_dir, tiles, **kw)
         _write_review(docs_dir, **kw)
+        _write_issues(docs_dir, **kw)
         return _write_intro(docs_dir, **kw)
 
     def _sidebar(docs_dir, *, force, written, skipped):
@@ -1099,6 +1108,7 @@ def build_docs_set(source: str = "all", *, docs_dir: Path | None = None,
             _write_pipeline(docs_dir, tiles, force=force, written=set_written,
                             skipped=set_skipped)
         _write_review(docs_dir, force=force, written=set_written, skipped=set_skipped)
+        _write_issues(docs_dir, force=force, written=set_written, skipped=set_skipped)
         if not _write_intro(docs_dir, force=force, written=set_written, skipped=set_skipped):
             print(f"{_ts()} docs_set: no {INTRO_TEMPLATE} — index rendered without an intro")
     except Exception as e:

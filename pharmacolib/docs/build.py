@@ -3903,10 +3903,8 @@ def _render_guidance(rv: dict, *, heading: str = "### Reviewer guidance",
     return L
 
 
-# Where a reader reports a problem with a record (a pre-filled GitHub issue), and the public
-# site the page URL in it points at. Overridable for a fork or a staging site.
-ISSUE_URL = os.environ.get("PHARMACOLIB_ISSUE_URL",
-                           "https://github.com/pharmacolibrary/pharmacolibrary.github.io/issues/new")
+# The public site the page URL in a problem report points at. Overridable for a fork or a
+# staging site. Where the report goes is pharmacolib.docs.issues' business: pages link /issues.
 SITE_URL = os.environ.get("PHARMACOLIB_SITE_URL", "https://pharmacolibrary.github.io/")
 # The release a build belongs to (e.g. v26.09), named in the footer and in a problem report.
 # Empty by default: a per-commit tag would rewrite every page on every commit, which the
@@ -4003,9 +4001,10 @@ def _trust_line(r: dict, rv: dict) -> list[str]:
 
 
 def _report_link(slug: str, r: dict | None = None) -> str:
-    """'Report a problem' — a GitHub issue pre-filled with what identifies the record, or the
-    drug when `r` is None. A popPK record names itself by model_id, a PD or PGx record by id."""
-    from urllib.parse import quote
+    """'Report a problem' — an issue pre-filled with what identifies the record, or the drug
+    when `r` is None, through the site's /issues page (docs.issues), which forwards it to the
+    tracker. A popPK record names itself by model_id, a PD or PGx record by id."""
+    from pharmacolib.docs.issues import report_link
     rid = (r.get("model_id") or r.get("id")) if r else None
     page = f"{SITE_URL}#/drugs/{_page_dir(slug)}/" + (rid or "")
     lines = [f"Drug: {slug}"]
@@ -4015,8 +4014,7 @@ def _report_link(slug: str, r: dict | None = None) -> str:
                               "What is wrong:", ""])
     title = f"[{slug}] {rid}" if r else f"[{slug}]"
     what = "this record" if r else "this page"
-    return (f"[Report a problem with {what}]({ISSUE_URL}?title={quote(title)}"
-            f"&body={quote(body)})")
+    return report_link(f"Report a problem with {what}", title, body)
 
 
 def _phenotype_values_table(sups: list[dict]) -> list[str]:
