@@ -33,7 +33,11 @@ reviewers' rule since 2026-11-16, pk.review_restamp), its .mo exists, and — fo
 PK model goes in too. A PK model built from a review's reference values (a secondary source, the
 paper's own flag "built from REVIEW reference values") goes in as well since 2026-11-17: its card
 names the source as such and the drug's default model is never one of them while a model from a
-primary paper exists.
+primary paper exists. A model whose review is needs_review (FLAGGED) goes in since 2026-12-01,
+flagged: a "Needs review" box with the blocking reasons heads its Documentation (and the
+default's, when no reviewed model of the drug exists), its index verdict is "Needs review", and
+the default is never one while a reviewed model exists — unless a core parameter (Cl, Vd; PD E0,
+Emax) took a library default. Rejected and quarantined models stay out.
 
 Each model keeps its equations; its molar masses read Substances (MW = Substances.<Drug>.M,
 MW_m1 = Substances.<Drug>.<Metabolite>.M), and its Documentation becomes a card for a library
@@ -66,12 +70,22 @@ from pharmacolib.pk.model_id import camel, pk_model_id
 MARK = "pharmacolibrary-dev export.pharmacolibrary_models"
 GPT_MARK = "LLM(GPT4.1)"
 ACCEPTED = {"curated_candidate", "accepted_with_caveats", "simulated"}
+# Since 2026-12-01 a model the reviewer could not confirm (needs_review: most often a second
+# reader disputed the extraction, cross_check_disputed) goes in as well, flagged: a warning box
+# heads its Documentation with the blocking reasons, its index verdict is "Needs review", and it
+# is never the drug's default model while an ACCEPTED one exists. A rejected or quarantined
+# model stays out, and so does a flagged one whose core parameter (clearance, volume; a PD
+# model's E0 or Emax) the paper did not report and the model took a library default for: it
+# would simulate the default, not the paper (core_defaulted).
+FLAGGED = {"needs_review"}
+INCLUDED = ACCEPTED | FLAGGED
 # The release site: it changes only when a library release is synced to it, so a link written
 # into a released model keeps its page. The working site (digital-biosystems.github.io/
 # pharmacolibrary-docs) drops the page of a record that is later rejected.
 # PHARMACOLIBRARY_DOCS_URL points a development export elsewhere.
 DOCS_URL = os.environ.get("PHARMACOLIBRARY_DOCS_URL", "https://pharmacolibrary.github.io/#/drugs").rstrip("/")
-_STATUS_RANK = {"curated_candidate": 0, "accepted_with_caveats": 1, "simulated": 2}
+_STATUS_RANK = {"curated_candidate": 0, "accepted_with_caveats": 1, "simulated": 2,
+                "needs_review": 3}
 _TEMPLATE_TEXT = {
     "PK_1C": "one compartment, IV dosing", "PK_1C_enteral": "one compartment, oral dosing",
     "PK_2C": "two compartments, IV dosing", "PK_2C_enteral": "two compartments, oral dosing",
@@ -226,16 +240,20 @@ def selected(d: Path) -> dict:
         st = ((x or {}).get("review") or {}).get("final_status")
         stem, _, pop = str(k).partition("::")
         mid = pk_model_id(drug, stem, pop or "reference")
-        if st not in ACCEPTED:
+        if st not in INCLUDED:
             continue
-        if not (md / f"{mid}.mo").is_file():
+        if st in FLAGGED and core_defaulted(review_reasons(d, "pk", k)):
+            out["skipped"].append((mid, "needs review, a core parameter took a library default"))
+        elif not (md / f"{mid}.mo").is_file():
             out["skipped"].append((mid, "no .mo built"))
         else:
             out["pk"].append((mid, st, k))
     for k, x in _load(pdir / "_reviewpd.yaml").items():
         st, mid = (x or {}).get("final_status"), (x or {}).get("model_id")
-        if st in ACCEPTED and mid:
-            if (md / "pd" / f"{mid}.mo").is_file():
+        if st in INCLUDED and mid:
+            if st in FLAGGED and core_defaulted(review_reasons(d, "pd", k)):
+                out["skipped"].append((mid, "needs review, a core parameter took a library default"))
+            elif (md / "pd" / f"{mid}.mo").is_file():
                 out["pd"].append((mid, st, k))
             else:
                 out["skipped"].append((mid, "no .mo built"))
@@ -250,8 +268,10 @@ def selected(d: Path) -> dict:
 
 
 def preferred(d: Path, pk: list) -> str | None:
-    """The default model: curated over caveats, then the ground-truth-confirmed record, then
-    the 'reference' population, then the one with most parameters, then the newest paper."""
+    """The default model: a reviewed model over one that needs review, then a primary paper over
+    a review's reference values, then curated over caveats, then the ground-truth-confirmed
+    record, then the 'reference' population, then the one with most parameters, then the newest
+    paper."""
     if not pk:
         return None
     xt = _load(d / "papers" / "_crosstruth.yaml")
@@ -263,7 +283,8 @@ def preferred(d: Path, pk: list) -> str | None:
         conf = ((xt.get(stem) or {}).get("cross_check") or {}).get("reliability") == "confirmed"
         n = len(re.findall(r"^\s+\w+\s*=", (md / f"{mid}.mo").read_text(encoding="utf-8"), re.M))
         yr = int((re.findall(r"(\d{4})", stem) or ["0"])[0])
-        return (_review_built(md / f"{mid}.deviation.json"), _STATUS_RANK.get(st, 9), not conf,
+        return (st in FLAGGED, _review_built(md / f"{mid}.deviation.json"),
+                _STATUS_RANK.get(st, 9), not conf,
                 not key.endswith("::reference") and "::" in key, -n, -yr)
     return sorted(pk, key=score)[0][0]
 
@@ -367,6 +388,63 @@ def _param_rows(rec: dict) -> str:
             + "".join(rows) + "</table>") if rows else ""
 
 
+_CORE_PK = {"Cl", "Vd", "CLelim[central]"}
+
+
+def core_defaulted(reasons: list[str]) -> bool:
+    """A blocking reason saying a core parameter took a library default: a PK model's Cl, Vd or
+    central elimination ('unreported model parameter default(s): Cl, ka'), any PD core
+    parameter ('a core parameter took a library default: E0')."""
+    for r in reasons:
+        if "core parameter took a library default" in r:
+            return True
+        m = re.search(r"unreported model parameter default\(s\):\s*(.*)", r)
+        if m and _CORE_PK & {p.strip() for p in m.group(1).split(",")}:
+            return True
+    return False
+
+
+def review_reasons(d: Path, kind: str, key: str) -> list[str]:
+    """Why the reviewer could not confirm the record: its blocking reasons, else the notes of
+    its failed blocking checks."""
+    x = _load(d / "papers" / ("_reviewv2.yaml" if kind == "pk" else "_reviewpd.yaml")).get(key) or {}
+    r = (x.get("review") or {}) if kind == "pk" else x
+    out = [str(b) for b in r.get("blocking_reasons") or []]
+    for c in r.get("checks") or []:
+        if c.get("status") == "fail" and c.get("severity") == "blocking":
+            out.append(str(c.get("blocking_reason") or c.get("note") or c.get("id")))
+    return list(dict.fromkeys(o for o in out if o and o != "None"))
+
+
+_REASON_TEXT = {
+    "cross_check_disputed": "a second reader of the paper disputed the extracted parameters or "
+                            "the reviewer's verdict",
+    "covariates_not_exercised": "the paper's covariate effects were not exercised in the check",
+}
+
+
+def needs_review_box(reasons: list[str]) -> str:
+    """The warning that heads a flagged model's Documentation, ready for a Modelica string
+    literal (attribute quotes escaped, as a() writes them)."""
+    li = "".join(f"<li>{esc(_REASON_TEXT.get(r, r))}</li>" for r in reasons) or \
+        "<li>the review did not confirm the model</li>"
+    return ('<div style=\\"border:2px solid #d97706;background:#fff7ed;color:#7c2d12;'
+            'padding:6px 10px;margin-bottom:8px\\"><p><b>Needs review.</b> This model was '
+            "generated from the paper but the reviewer could not confirm it, so its parameters "
+            "may be wrong. Check them against the source paper before use. Reason:</p>"
+            f"<ul>{li}</ul></div>")
+
+
+def flag_info(info: str, box: str) -> str:
+    """*info* (an HTML Documentation string) with *box* first in its body; an existing box is
+    replaced."""
+    info = re.sub(r'<div style=\\"border:2px solid #d97706.*?</div>', "", info, flags=re.S)
+    m = re.search(r"<body[^>]*>", info)
+    if m:
+        return info[:m.end()] + box + info[m.end():]
+    return f"<html><body>{box}{info}</body></html>" if info else f"<html><body>{box}</body></html>"
+
+
 def card(d: Path, kind: str, mid: str, text: str, rec: dict, key: str, status: str,
          atc: str, sub_path: str | None, name: str = "") -> str:
     """The model's Documentation info, Phenacetin-style: a table, the paper's parameters, the
@@ -394,6 +472,8 @@ def card(d: Path, kind: str, mid: str, text: str, rec: dict, key: str, status: s
         rows.append(("record page", a(page, "pharmacolibrary-docs")))
     t = "".join(f"<tr><td>{k}:</td><td>{v}</td></tr>" for k, v in rows)
     body = f"<table>{t}</table>"
+    if status in FLAGGED:
+        body = needs_review_box(review_reasons(d, kind, key)) + body
     if kind == "pk":
         body += _param_rows(rec)
     about = _about(d, sub_path)
@@ -455,6 +535,16 @@ def set_documentation(text: str, info: str, revs: str, keep_info: bool = False) 
                 + text[ann.end() - len("experiment"):])
     return (text[:end.start()] + f'  annotation (Documentation(info = "{info}", revisions = "{revs}"));\n'
             + text[end.start():])
+
+
+def _flag_documentation(text: str, box: str) -> str:
+    """Put *box* at the top of the Documentation info of *text* (the info is a Modelica string:
+    its quotes are escaped)."""
+    m = re.search(r"Documentation\s*\(\s*info\s*=\s*\"", text)
+    if not m:
+        return set_documentation(text, flag_info("", box), "")
+    end = _string_end(text, m.end())
+    return text[:m.end()] + flag_info(text[m.end():end], box) + text[end:]
 
 
 def strip_about(text: str) -> str:
@@ -672,6 +762,8 @@ def export_drug(d: Path, lib_root: Path, l5s: dict, sub_index: dict, *, dry_run:
             elif kind == "pd":
                 # the engineer's PD documentation is already written for a reader
                 t = set_documentation(t, "", revisions(key.split("::")[0], status), keep_info=True)
+                if status in FLAGGED:
+                    t = _flag_documentation(t, needs_review_box(review_reasons(d, "pd", key)))
             else:
                 pk_key = next((k for m_, _, k in sel["pk"] if m_ == key), key)
                 info = card(d, "pgx", mid, t, recs_pk.get(pk_key) or recs_pk.get(pk_key.split("::")[0]) or {},
@@ -697,6 +789,9 @@ def export_drug(d: Path, lib_root: Path, l5s: dict, sub_index: dict, *, dry_run:
                     f"extracted from papers (reviewer verdict, ground-truth agreement, completeness). "
                     f"All models of {esc(name)} in this package:</p><ul>{others}</ul>"
                     f"<h4>About {esc(name)}</h4>{_about(d, sub_path)}</body></html>")
+            best_st, best_key = next((st, k) for m_, st, k in sel["pk"] if m_ == best)
+            if best_st in FLAGGED:      # no reviewed model of the drug: the default says so
+                info = flag_info(info, needs_review_box(review_reasons(d, "pk", best_key)))
             files[dfile] = alias_text(within, dname, best, info, revisions("default", "default"),
                                       _experiment(files.get(l5 / f"{best}.mo", "")))
             rep["aliases"].append(f"{dname} → {best}")
@@ -785,6 +880,12 @@ def main() -> int:
     lib_root = Path(a_.lib).expanduser()
     if not (lib_root / "Pharmacolibrary" / "package.mo").is_file():
         ap.error(f"no Pharmacolibrary/package.mo under {lib_root}")
+    if not (a_.toxin or a_.source in ("toxins",) or str(a_.source or "").startswith("tg-")) \
+            and not _ddd_routes():
+        # without the WHO DDD routes primary_first falls back to the manifest's order and moves
+        # drugs to a topical or stomatological package (caffeine to D11AX26, 2026-12-01)
+        ap.error(f"no WHO ATC-DDD table at {drug_about.ATC_CSV}: run "
+                 "`python -m pharmacolib.inputs.download --source atc` first")
     l5s = l5_index(lib_root / "Pharmacolibrary")
     l3s = l3_index(lib_root / "Pharmacolibrary")
     sub_index = subs.library_index(lib_root)

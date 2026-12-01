@@ -886,7 +886,21 @@ def zenodo_metadata(v: str, args, info: dict, s: dict, drugs: list[str]) -> dict
             "creators": [{k: c[k] for k in ("name", "affiliation", "orcid") if c.get(k)}
                          for c in cfg.get("creators") or []],
             "keywords": list(cfg.get("keywords") or []), "related_identifiers": rel,
-            "version": info.get("snapshot_date") or info.get("created", "")[:10]}
+            "version": release_version(info)}
+
+
+_RELEASE_TAG_RE = re.compile(r"^v?(\d+\.\d+(?:\.\d+)?)(?:-.+)?$")
+
+
+def release_version(info: dict) -> str:
+    """The record's version: the release the git tag names (v26.11-rc20 → 26.11, v26.11.1 →
+    26.11.1), else the snapshot date. It was always the date, so every upload to a draft reset
+    the version a person had set to the release (26.11) — the snapshot date is in RELEASE.json
+    and the description already."""
+    m = _RELEASE_TAG_RE.match(str(info.get("git_tag") or ""))
+    if m:
+        return m.group(1)
+    return info.get("snapshot_date") or str(info.get("created", ""))[:10]
 
 
 def _md_links_html(text: str) -> str:

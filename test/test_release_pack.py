@@ -239,7 +239,9 @@ def test_one_snapshot_date_in_every_document(tmp_path):
         or "1 files," in (tmp_path / "README.md").read_text()
     cff = yaml.safe_load((tmp_path / "CITATION.cff").read_text())
     assert cff["date-released"] == "2026-11-19" and cff["commit"] == "abc1234"
-    assert json.loads((tmp_path / ".zenodo.json").read_text())["version"] == "2026-11-19"
+    # the version is the release the tag names (v26.11), the date stays the snapshot's
+    assert cff["version"] == "26.11"
+    assert json.loads((tmp_path / ".zenodo.json").read_text())["version"] == "26.11"
 
 
 def test_public_url_normalises_remotes_and_drops_private_hosts():

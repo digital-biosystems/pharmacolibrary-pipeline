@@ -272,7 +272,15 @@ def headline_numbers(docs_dir: Path) -> str:
 
 # The publication to cite for the site, shown on pipeline.md ("About this site"): the citation
 # and its DOI only, no BibTeX (a new article, first as a bioRxiv preprint, will replace it).
+# The pipeline page's "How to cite": the knowledge base and its models (the preprint), then the
+# Modelica library they are released in (the conference paper).
 CITATION = (
+    "For the knowledge base and its executable models:\n\n"
+    "Kulhánek, T., Denil, S., Izmirli, B., & Ertaylan, G. (2026). Pharmacolibrary: "
+    "Interoperable executable models for PK, PD and PGx derived from published evidence. "
+    "*bioRxiv* (preprint). "
+    "[https://doi.org/10.64898/2026.11.16.766960](https://doi.org/10.64898/2026.11.16.766960)\n\n"
+    "For the Pharmacolibrary Modelica library:\n\n"
     "Kulhanek, T., Jezek, F., Kofránek, J., Mateják, M., & Rommes, S. (2025, October). "
     "Pharmacolibrary-Free Library to Model Pharmacology. In *Modelica Conferences* "
     "(pp. 61-72). [https://doi.org/10.3384/ecp21861](https://doi.org/10.3384/ecp21861)")

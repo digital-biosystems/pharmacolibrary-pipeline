@@ -100,9 +100,9 @@ def test_toxin_goes_to_nondrugs_and_an_emptied_package_is_removed(tmp_path, monk
     assert rows["FooAcid_Smith2020_reference"]["status"] == "simulated"
     assert rows["FooAcid_Smith2020_reference"]["verdict"] == "Simulated"
 
-    # the review no longer accepts the record: its models go, and so does the package
+    # the review rejects the record: its models go, and so does the package
     (d / "papers" / "_reviewv2.yaml").write_text(yaml.safe_dump(
-        {"Smith_2020::reference": {"review": {"final_status": "needs_review"}}}))
+        {"Smith_2020::reference": {"review": {"final_status": "rejected"}}}))
     dry = _run(d, root, dry_run=True)
     assert dry["pruned"] == ["Pharmacolibrary.NonDrugs.T_toxic_hazardous.FooAcid"] and (tox / "FooAcid").is_dir()
     r = _run(d, root)
@@ -219,3 +219,56 @@ def test_model_built_from_review_values_goes_in_and_is_not_the_default(tmp_path,
     tox = root / "Pharmacolibrary" / "NonDrugs" / "T_toxic_hazardous" / "FooAcid"
     text = (tox / "FooAcid_Rev2021_reference.mo").read_text()
     assert "secondary source" in text and "review article" in text
+
+
+def test_needs_review_goes_in_flagged_and_is_never_the_default_over_a_reviewed_model(tmp_path, monkeypatch):
+    monkeypatch.setenv("PHARMACOLIB_DOCS_DIR", str(tmp_path / "site"))
+    root = _lib(tmp_path)
+    d = _entity(tmp_path, "drug_bar", {"generic_name": "bar", "atc_codes": ["N02BX99"]},
+                "Bar_Smith2020_reference", status="needs_review")
+    rv = {"Smith_2020::reference": {"review": {"final_status": "needs_review", "checks": [
+        {"id": "T6", "status": "fail", "severity": "blocking", "blocking_reason": "cross_check_disputed"},
+        {"id": "T4", "status": "fail", "severity": "advisory", "note": "not a reason"}]}}}
+    (d / "papers" / "_reviewv2.yaml").write_text(yaml.safe_dump(rv))
+    r = _run(d, root)
+    pkg = root / "Pharmacolibrary" / "Drugs" / "N_NervousSystem" / "N02B_Analgesics" / "N02BX99_Bar"
+    text = (pkg / "Bar_Smith2020_reference.mo").read_text()
+    assert "Bar_Smith2020_reference" in r["written"]
+    assert "<b>Needs review.</b>" in text and "second reader" in text and "not a reason" not in text
+    assert text.index("Needs review.") < text.index("<table>")
+    # the only model needs review: the default is it, and says so
+    assert "<b>Needs review.</b>" in (pkg / "Bar.mo").read_text()
+    pm.write_index(root, r["index"], {d.name})
+    with (root / "Pharmacolibrary" / pm.INDEX_REL).open() as fh:
+        rows = {x["model"].split(".")[-1]: x for x in csv.DictReader(fh)}
+    assert rows["Bar_Smith2020_reference"]["verdict"] == "Needs review"
+
+    # a reviewed model arrives: it becomes the default, the flagged one stays in, flagged
+    (d / "models" / "modelica" / "Bar_Jones2021_reference.mo").write_text(MODEL.format(mid="Bar_Jones2021_reference"))
+    (d / "papers" / "Jones_2021_metadata.yaml").write_text(yaml.safe_dump({"authors": "Jones K", "year": 2021}))
+    rv["Jones_2021::reference"] = {"review": {"final_status": "simulated"}}
+    (d / "papers" / "_reviewv2.yaml").write_text(yaml.safe_dump(rv))
+    r = _run(d, root)
+    assert r["aliases"] == ["Bar → Bar_Jones2021_reference"]
+    assert "Needs review." not in (pkg / "Bar.mo").read_text()
+    assert "Needs review." not in (pkg / "Bar_Jones2021_reference.mo").read_text()
+    assert (pkg / "Bar_Smith2020_reference.mo").read_text().count("<b>Needs review.</b>") == 1
+
+
+def test_flagged_pd_model_keeps_its_documentation_under_the_box():
+    t = 'model P\n  annotation(Documentation(info = "<html><body><p>doc</p></body></html>"));\nend P;'
+    box = pm.needs_review_box(["a core parameter took a library default: E0"])
+    out = pm._flag_documentation(t, box)
+    assert out.index("Needs review.") < out.index("<p>doc</p>") and pm._flag_documentation(out, box) == out
+
+
+def test_a_flagged_model_with_a_defaulted_core_parameter_stays_out(tmp_path):
+    assert pm.core_defaulted(["unreported model parameter default(s): Cl, ka"])
+    assert pm.core_defaulted(["a core parameter took a library default: E0"])
+    assert not pm.core_defaulted(["unreported model parameter default(s): ka, F", "cross_check_disputed"])
+    d = _entity(tmp_path, "drug_bar", {"generic_name": "bar"}, "Bar_Smith2020_reference")
+    (d / "papers" / "_reviewv2.yaml").write_text(yaml.safe_dump({"Smith_2020::reference": {"review": {
+        "final_status": "needs_review", "checks": [{"status": "fail", "severity": "blocking",
+        "blocking_reason": "unreported model parameter default(s): Vd"}]}}}))
+    s = pm.selected(d)
+    assert s["pk"] == [] and s["skipped"][0][0] == "Bar_Smith2020_reference"
