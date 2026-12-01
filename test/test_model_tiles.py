@@ -53,6 +53,9 @@ ENTRIES = {
                "replication": {"pass": 1}},
     "drug_c": {"slug": "c", "dir": "drug_c"},                    # written before the fields
 }
+# a toxin of the same name: its own page directory, counted in the toxin half of each cell
+TOXIN = {"toxin_b": {"slug": "b", "dir": "toxin_b", "verdicts": {"pk": {"curated_candidate": 2}},
+                     "models": {"pk": 2, "pd": 0, "quarantined": 0}}}
 
 
 def test_model_stats_and_tiles(tmp_path, monkeypatch):
@@ -66,6 +69,7 @@ def test_model_stats_and_tiles(tmp_path, monkeypatch):
                                     "curated": 1}
     assert ms["verdicts"]["pgx"] == {"not_simulated": 2, "other": 1}
     assert ms["internal"]["pk"]["model_quarantined"] == 1
+    assert ms["by_scope"]["drug"]["pk"] == ms["verdicts"]["pk"] and ms["by_scope"]["toxin"] == {}
 
     monkeypatch.setattr(L, "library_counts", lambda: {"version": "26.11", "models": 1246})
     (t1, v1, s1), (t2, v2, s2, bar) = L._model_tiles(docs)
@@ -87,15 +91,19 @@ def test_model_stats_and_tiles(tmp_path, monkeypatch):
 
 def test_status_table_counts(tmp_path, monkeypatch):
     docs = tmp_path / "docs"
-    _store(docs, ENTRIES)
+    _store(docs, {**ENTRIES, **TOXIN})
     monkeypatch.setattr(BS, "_library_note", lambda: "")
+    for f in ("_scholar_for_note", "_library_models", "live_numbers"):   # no KB/library scan
+        monkeypatch.setattr(BS, f, lambda *_a: None)
     BS._write_pipeline(docs, "", force=True, written=[], skipped=[])
     text = (docs / "pipeline.md").read_text()
-    assert "| Status | Meaning | popPK | PD | PGx |" in text
-    assert "| **Reproduces paper** |" in text
+    assert ("| Status | Meaning | popPK (drug/toxin) | PD (drug/toxin) | PGx (drug/toxin) |"
+            in text)
     row = next(x for x in text.splitlines() if x.startswith("| **Reproduces paper**"))
-    assert row.endswith("| 3 | 0 | 0 |")
-    assert "| other |" in text and "Counted over 2 of 3 drug pages" in text
+    assert row.endswith("| 3/2 | 0/0 | 0/0 |")
+    row = next(x for x in text.splitlines() if x.startswith("| **Curated"))
+    assert row.endswith("| 1/0 | 0/0 | 0/0 |")
+    assert "| other |" in text and "Counted over 3 of 4 drug pages" in text
 
 
 def test_index_only_backfill(tmp_path, monkeypatch):

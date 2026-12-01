@@ -792,6 +792,8 @@ def model_stats(docs_dir: Path) -> dict:
     so the tiles count the records the pages show, as the sidebar does.
 
     verdicts   {domain: {public term: n}} and the internal statuses behind them ('internal')
+    by_scope   the same public-term counts per store: {'drug'|'toxin': {domain: {term: n}}},
+               told apart by the entry's page directory (drug_* / toxin_*)
     models     generated Modelica files: pk, pd, quarantined
     replication {pass, fail, no_reference, no_check, stale} over popPK records
     counted / pages — entries carrying these fields / all entries (older entries lack them
@@ -800,7 +802,7 @@ def model_stats(docs_dir: Path) -> dict:
     from pharmacolib.docs.nav import read_index_store
     entries = list(read_index_store(Path(docs_dir)).values())
     out = {"pages": len(entries), "counted": 0, "models": {}, "replication": {},
-           "verdicts": {}, "internal": {}}
+           "verdicts": {}, "internal": {}, "by_scope": {"drug": {}, "toxin": {}}}
 
     def add(d, k, n):
         d[k] = d.get(k, 0) + int(n or 0)
@@ -813,12 +815,16 @@ def model_stats(docs_dir: Path) -> dict:
             add(out["models"], k, n)
         for k, n in (e.get("replication") or {}).items():
             add(out["replication"], k, n)
+        scope = "toxin" if str(e.get("dir") or "").startswith("toxin_") else "drug"
         for dom, hist in (e.get("verdicts") or {}).items():
             dv = out["verdicts"].setdefault(dom, {})
             di = out["internal"].setdefault(dom, {})
+            ds = out["by_scope"][scope].setdefault(dom, {})
             for s, n in (hist or {}).items():
+                t = status_vocab.term(s) or "other"
                 add(di, s, n)
-                add(dv, status_vocab.term(s) or "other", n)
+                add(dv, t, n)
+                add(ds, t, n)
     return out
 
 

@@ -399,9 +399,13 @@ def _write_pipeline(docs_dir: Path, tiles: str, *, force: bool, written: list,
         ms = {"counted": 0}
     doms = (("pk", "popPK"), ("pd", "PD"), ("pgx", "PGx"))
     if ms.get("counted"):
-        v = ms["verdicts"]
-        n = lambda d, k: f"{(v.get(d) or {}).get(k, 0):,}"             # noqa: E731
-        head = "| Status | Meaning | " + " | ".join(lb for _, lb in doms) + " |\n|---|---|---|---|---|"
+        v, sc = ms["verdicts"], ms.get("by_scope") or {}
+
+        def n(d, k):                                     # "drugs/toxins", e.g. "9/0"
+            return "/".join(f"{((sc.get(s) or {}).get(d) or {}).get(k, 0):,}"
+                            for s in ("drug", "toxin"))
+        head = ("| Status | Meaning | " + " | ".join(f"{lb} (drug/toxin)" for _, lb in doms)
+                + " |\n|---|---|---:|---:|---:|")
         vocab = "".join(f"\n| **{status_vocab.TERMS[k][0]}** | {status_vocab.TERMS[k][2]} | "
                         + " | ".join(n(d, k) for d, _ in doms) + " |"
                         for k in status_vocab.ORDER)
@@ -412,7 +416,9 @@ def _write_pipeline(docs_dir: Path, tiles: str, *, force: bool, written: list,
         partial = ("" if ms["counted"] == ms["pages"] else
                    f" Counted over {ms['counted']:,} of {ms['pages']:,} drug pages; the rest "
                    "predate these counts.")
-        vocab += ("\n\nRecords per status and domain, as the drug pages show them." + partial)
+        vocab += ("\n\nRecords per status and domain, as the drug and toxin pages show them; "
+                  "each cell is *drug records / toxin records* (9/0: nine drug records, no toxin "
+                  "record)." + partial)
     else:
         head = "| Status | Meaning |\n|---|---|"
         vocab = "".join(f"\n| **{status_vocab.TERMS[k][0]}** | {status_vocab.TERMS[k][2]} |"
