@@ -555,7 +555,8 @@ def _mo_path(models_dir: Path, drug: str, stem: str, population: str) -> Path:
 # (no `within`), so the extends must be fully qualified from the library root —
 # otherwise OpenModelica's loadFile() fails to resolve the base class (a relative
 # `Pharmacokinetic.Models...` only resolves for a model nested inside Pharmacolibrary).
-_BASE_PACKAGE = "Pharmacolibrary.Pharmacokinetic.Models"
+_LIB_ROOT = "Pharmacolibrary"
+_BASE_PACKAGE = f"{_LIB_ROOT}.Pharmacokinetic.Models"
 
 
 # ── interpret()-record consumption (new input contract) ──────────────────────
@@ -1743,7 +1744,14 @@ def _render_general_linear(artifacts: ModelArtifacts, *, model_name: str | None)
     signature: V[nComp], CLelim[nComp] (central elimination), and a directed edge list
     edge[nEdge,2]={from,to} with per-edge CLedge[nEdge]. Central↔peripheral transfers are
     emitted as bidirectional edges with clearance Qj; the topology is flagged for reviewer
-    confirmation (non-mammillary edges can't be inferred from disposition params alone)."""
+    confirmation (non-mammillary edges can't be inferred from disposition params alone).
+
+    The dose is the mammillary emitter's: the same depot decision (absorption_input), F, dose
+    (doses.default_dose), ka and Tlag. An enteral record redeclares the class's replaceable
+    `dose` as Sources.PeriodicDose_Enteral, as PK_2C_enteral does. Without them the model ran
+    on the class defaults — 100 mg straight into central — while its SBML/CellML/MATLAB dosed
+    the paper's amount through a depot: all 21 drug models failed the format consistency
+    check, by exactly the dose ratio when dosed into central (cilazapril 2.5 mg: −97.5 %)."""
     rec = artifacts.record
     drug = artifacts.drug
     population = artifacts.population or "unspecified"
@@ -1751,7 +1759,7 @@ def _render_general_linear(artifacts: ModelArtifacts, *, model_name: str | None)
     measured = rec.get("measured_compound")
     defaulted: list[str] = []
 
-    cl_ids, vc_ids, _ka_ids = _disposition_ids(rec)
+    cl_ids, vc_ids, ka_ids = _disposition_ids(rec)
     cl = _first_by_tiers(params_list, cl_ids, measured, measured=measured)
     cl_si = _si_or_default(cl, 1e-7, defaulted, "CLelim[central]")
     vols = [_num_f((_first_by_tiers(params_list, vc_ids, measured, measured=measured) or {}).get("value_si")) or 1e-3]
@@ -1780,6 +1788,7 @@ def _render_general_linear(artifacts: ModelArtifacts, *, model_name: str | None)
         return "{" + ", ".join(_num(x) for x in xs) + "}"
 
     edge_lit = "{" + ", ".join(f"{{{a}, {b}}}" for a, b in edges) + "}" if edges else "fill(0,0,2)"
+    dose_mods = _general_linear_dose(artifacts, params_list, measured, ka_ids, defaulted)
     result_var = "C_central"
     name = model_name or pk_model_id(drug, artifacts.stem, population)
     card = _model_card(rec, drug, artifacts.stem, population, defaulted, result_var)
@@ -1788,14 +1797,51 @@ def _render_general_linear(artifacts: ModelArtifacts, *, model_name: str | None)
         f"// edges with clearance Qj; topology flagged for reviewer confirmation.\n"
         f"model {name}\n"
         f"  extends {_BASE_PACKAGE}.PK_General_Linear(\n"
-        f"    nComp = {n}, centralIdx = 1, F = 1,\n"
+        f"    nComp = {n}, centralIdx = 1,\n"
         f"    V = {_vec(vols)},\n    CLelim = {_vec(clelim)},\n"
-        f"    nEdge = {len(edges)},\n    edge = {edge_lit},\n    CLedge = {_vec(cledge)}\n  );\n\n"
+        f"    nEdge = {len(edges)},\n    edge = {edge_lit},\n    CLedge = {_vec(cledge)},\n"
+        + "".join(f"    {m},\n" for m in dose_mods[:-1]) + f"    {dose_mods[-1]}\n  );\n\n"
         f'  annotation (Documentation(info = "{card}"),\n'
         f"    experiment(StartTime = 0, StopTime = {_exp_stop(rec)}, Tolerance = 1e-9, Interval = 1));\n"
         f"end {name};\n"
     )
     return mo, defaulted
+
+
+def _general_linear_dose(artifacts: ModelArtifacts, params_list: list, measured, ka_ids,
+                         defaulted: list[str]) -> list[str]:
+    """The dose modifications of a PK_General_Linear model, decided as _render_mammillary
+    decides them: F (apparent → 1; enteral → the constant bioavailability, else 0.9 defaulted),
+    one 600 s administration of doses.default_dose, and for an enteral record the class's
+    `dose` redeclared as Sources.PeriodicDose_Enteral with ka and Tlag."""
+    rec = artifacts.record
+    ka_p = _first_by_tiers(params_list, ka_ids, measured, measured=measured)
+    absorption = absorption_input(rec, ka_p)
+    is_enteral = absorption["enteral"]
+    if str(rec.get("parameterization", "")).startswith("apparent") or not is_enteral:
+        f_mod = "F = 1"
+    else:
+        ba = rec.get("bioavailability") or {}
+        f_val = _num_f(ba.get("theta")) if ba.get("form") == "constant" else None
+        f_mod = f"F = {_num(f_val)}" if f_val is not None else "F = 0.9"
+        if f_val is None:
+            defaulted.append("F")
+    dose_mg, dose_src = doses.default_dose(rec, artifacts.drug, iv=not is_enteral)
+    _LAST_DOSE_SOURCE[(artifacts.drug, artifacts.stem, artifacts.population)] = dose_src
+    mods = [f_mod, f"adminMass = {_num(dose_mg / 1e6)}", "adminDuration = 600", "adminCount = 1"]
+    if is_enteral:
+        ka_val = absorption["ka_si"] if absorption["ka_si"] is not None else \
+            _si_or_default(None, _DEFAULT_KA_PER_H / 3600.0, defaulted, "ka")
+        tlag_val = _si_or_default(_first_by_ids(params_list, _TLAG_IDS, measured), _DEFAULT_TLAG_S,
+                                  defaulted, "Tlag")
+        # A redeclaration REPLACES the declaration's modifiers: without the schedule restated
+        # here the depot ran on PeriodicDose_Enteral's own defaults (its adminMass, a dose every
+        # 8 h) — the curve climbed to the end of the run. These are the class's own bindings.
+        mods.append(f"redeclare {_LIB_ROOT}.Sources.PeriodicDose_Enteral dose("
+                    "adminPeriod = adminPeriod, adminMass = adminMass, doseCount = adminCount, "
+                    "adminDuration = adminDuration, F = F, firstAdminTime = adminTime, "
+                    f"ka = {_num(ka_val)}, Tlag = {_num(tlag_val)})")
+    return mods
 
 
 def _render_retention(artifacts: ModelArtifacts, *, model_name: str | None) -> tuple[str, list[str]]:

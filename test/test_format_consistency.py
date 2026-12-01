@@ -165,3 +165,46 @@ def test_docs_consistency_cell():
     assert "FAIL" in cell and "browser: Cmax +65.3 %" in cell and "AUC" not in cell.split("pk-check-why")[1]
     assert "reference" in build._consistency_cell("modelica", {"omc": {"status": "canonical"}}, 0.02)
     assert "not checked" in build._consistency_cell("matlab_simbio", {"sbml": ok}, 0.02)
+
+
+def _mo_args(**kw):
+    import argparse
+    base = dict(drug=None, toxins=False, source=None, template=None, model=None, limit=0,
+                dose="bolus", bolus_duration=1.0, mo_only=False)
+    return argparse.Namespace(**{**base, **kw})
+
+
+def test_models_without_a_payload_are_checked_through_their_mo(monkeypatch, tmp_path):
+    d = tmp_path / "drug_x"
+    (d / "models" / "modelica" / "pd").mkdir(parents=True)
+    (d / "models" / "fmu_params").mkdir(parents=True)
+    (d / "models" / "fmu").mkdir(parents=True)
+    (d / "models" / "fmu_params" / "X_A_reference_params.json").write_text(
+        '{"model_id": "X_A_reference", "template": "PK_1C", "observables": ["central.C"]}')
+    (d / "models" / "modelica" / "X_A_reference.mo").write_text("model X_A_reference end X_A_reference;")
+    (d / "models" / "modelica" / "X_B_reference.mo").write_text(
+        "model X_B_reference\n  extends Pharmacolibrary.Pharmacokinetic.Models.PK_General_Linear(nComp = 2);\n"
+        "  annotation(experiment(StartTime = 0, StopTime = 1036800, Tolerance = 1e-9));\nend X_B_reference;")
+    (d / "models" / "fmu" / "X_B_reference.fmu").write_bytes(b"")
+    (d / "models" / "modelica" / "pd" / "X_B_PD_y.mo").write_text(
+        "model X_B_PD_y\n  extends Pharmacolibrary.Interfaces.PartialExposureResponseSweep(\n"
+        "    E0 = 1, exposure_per_s = 0.001);\nequation\n  response = E0;\n"
+        "  annotation(experiment(StartTime = 0, StopTime = 0.51, Interval = 0.00102));\nend X_B_PD_y;")
+    (d / "models" / "modelica" / "pd" / "X_B_PD_z.mo").write_text(     # a class it cannot check
+        "model X_B_PD_z\n  extends Some.Other.Class;\nend X_B_PD_z;")
+    monkeypatch.setattr(fc, "entity_dirs", lambda *a: [d])
+
+    ts = {t["model"]: t for t in fc.targets(_mo_args())}
+    assert set(ts) == {"X_A_reference", "X_B_reference", "X_B_PD_y"}
+    gl, pd = ts["X_B_reference"], ts["X_B_PD_y"]
+    assert gl["payload"] == "" and gl["fmu"].endswith("X_B_reference.fmu") and gl["bolus"] == 1.0
+    assert gl["params"]["observables"] == ["C_central"] and gl["params"]["stop_time"] == 1036800
+    assert fc.kind(pd["template"]) == "pd" and pd["bolus"] is None and pd["fmu"] == ""
+    assert pd["params"]["parameters"] == {"exposure_per_s": 0.001} and pd["params"]["stop_time"] == 0.51
+    assert {t["model"] for t in fc.targets(_mo_args(mo_only=True))} == {"X_B_reference", "X_B_PD_y"}
+
+
+def test_no_payload_means_no_webassembly(tmp_path):
+    t = {"entity": "drug_x", "model": "X_B_PD_y", "payload": "", "params": {}, "template": "PD_x"}
+    assert fc._wasm_job(tmp_path, t, tmp_path, 10) == "missing"
+    assert fc.load_series(tmp_path, t, "wasm")["note"] == "missing"

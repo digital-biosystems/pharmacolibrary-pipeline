@@ -85,7 +85,8 @@ def _response(form: str, e0: float, emax: float, ec50: float, gamma: float, slop
         return e0 / (1 + emax * frac)
     if form == "E0 + slope*exposure":
         return e0 + slope * x if x != math.inf else math.inf
-    if form == "E0 + slope*log(exposure)":
+    if form in ("E0 + slope*log(exposure)", "E0 + slope*log(max(exposure, exposure_min))"):
+        # the paper's line; exposure_min only keeps the sweep's first point finite
         return e0 + slope * math.log(x) if 0 < x < math.inf else (e0 if x == 0 else math.inf)
     raise ValueError(form)
 

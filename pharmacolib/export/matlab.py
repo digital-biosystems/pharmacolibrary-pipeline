@@ -188,6 +188,79 @@ def template_defaults(template: str) -> dict:
     return out
 
 
+_GL_NUM = r"[-+0-9.eE]+"
+
+
+def _gl_vec(text: str, name: str) -> list[float] | None:
+    """A PK_General_Linear array modifier: `V = {0.1, 0.2}` → [0.1, 0.2]; `fill(0.0, 0)` → []."""
+    m = re.search(rf"\b{name}\s*=\s*(\{{[^}}]*\}}|fill\([^)]*\))", text)
+    if not m:
+        return None
+    if m.group(1).startswith("fill"):
+        return []
+    return [float(x) for x in re.findall(_GL_NUM, m.group(1))]
+
+
+def _gl_scalar(text: str, name: str) -> float | None:
+    m = re.search(rf"\b{name}\s*=\s*({_GL_NUM})\s*[,)]", text)
+    return float(m.group(1)) if m else None
+
+
+def general_linear_from_mo(mo: Path, base: dict | None = None) -> dict | None:
+    """The export struct read from a PK_General_Linear model the engineer wrote MAMMILLARY:
+    compartment 1 central and the only one eliminated, every other compartment exchanging
+    with it through a pair of equal clearances {1, j} / {j, 1}. None for any other shape (a
+    real non-mammillary graph has no translation in this struct) or another class.
+
+    The exports read the record with their own resolver while engineer_agent rendered the
+    .mo: once the .mo carried its dose, two models still differed — Elinzanetant Willmann_2024
+    (4 compartments in the .mo, the first peripheral only in the exports) and Midazolam
+    Seng_2014 (V 36.1 L in the .mo, 90 L in the exports)."""
+    text = Path(mo).read_text(encoding="utf-8", errors="replace")
+    if not re.search(r"extends\s+[\w.]*PK_General_Linear\s*\(", text):
+        return None
+    n = _gl_scalar(text, "nComp")
+    V, CLe, CLg = _gl_vec(text, "V"), _gl_vec(text, "CLelim"), _gl_vec(text, "CLedge")
+    edges = [tuple(int(x) for x in e) for e in re.findall(r"\{\s*(\d+)\s*,\s*(\d+)\s*\}",
+             (re.search(r"\bedge\s*=\s*(\{.*?\}\s*\})", text, re.S) or [None, ""])[1])]
+    if n is None or V is None or CLe is None or CLg is None or len(V) != int(n) or len(CLe) != int(n):
+        return None
+    n = int(n)
+    if (_gl_scalar(text, "centralIdx") or 1) != 1 or any(c for c in CLe[1:]) or CLe[0] <= 0:
+        return None
+    if len(edges) != len(CLg) or len(edges) != 2 * (n - 1):
+        return None
+    q = {}
+    for (a, b), c in zip(edges, CLg):
+        q[(a, b)] = c
+    Q = []
+    for j in range(2, n + 1):
+        if (1, j) not in q or (j, 1) not in q or q[(1, j)] != q[(j, 1)]:
+            return None
+        Q.append(q[(1, j)])
+    oral = "PeriodicDose_Enteral" in text
+    ka, tlag = _gl_scalar(text, "ka"), _gl_scalar(text, "Tlag")
+    F, dose = _gl_scalar(text, "F"), _gl_scalar(text, "adminMass")
+    if dose is None:
+        return None
+    b = dict(base or {})
+    return {
+        **b,
+        "ncmt": n, "route": "oral" if oral else "iv_bolus",
+        "Vc": round(V[0] * 1e3, 6), "CL": round(CLe[0] * 3.6e6, 6),
+        "Vp": [round(v * 1e3, 6) for v in V[1:]], "Q": [round(c * 3.6e6, 6) for c in Q],
+        "ka": round((ka or 0.0) * 3600.0, 6) if oral else 0.0,
+        "F": round(F if F is not None else 1.0, 4) if oral else 1.0,
+        "Tlag": round((tlag or 0.0) / 3600.0, 6) if oral else 0.0,
+        "dose": round(dose * 1e6, 6),
+        "ka_estimated": b.get("ka_estimated", False), "F_estimated": b.get("F_estimated", False),
+        "dose_estimated": b.get("dose_estimated", False),
+        "dose_source": b.get("dose_source", "the Modelica model"),
+        "vss_as_v": b.get("vss_as_v", False),
+        "source_model": str(mo),
+    }
+
+
 def pk_params_from_mo(mo: Path, base: dict | None = None) -> dict | None:
     """The export struct read from the CANONICAL Modelica model of a 1C/2C/3C template.
 
@@ -196,8 +269,15 @@ def pk_params_from_mo(mo: Path, base: dict | None = None) -> dict | None:
     ids, F as a percentage, a 2-compartment record built as PK_1C beside a 2-compartment
     MATLAB/SBML/CellML (91 models). The .mo is the model; the exports are its translations, so
     every number here is the .mo's (its value, else the template's default), and *base* (the
-    record's struct) only lends its provenance flags. None for a non-mammillary template."""
+    record's struct) only lends its provenance flags. A PK_General_Linear model of mammillary
+    shape is read too (general_linear_from_mo). None for a non-mammillary template."""
     from pharmacolib.export.fmu import model_parameters, model_template
+    try:
+        gl = general_linear_from_mo(mo, base)
+    except Exception:
+        gl = None
+    if gl is not None:
+        return gl
     try:
         tmpl = model_template(mo)
     except Exception:

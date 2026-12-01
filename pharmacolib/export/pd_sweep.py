@@ -27,6 +27,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from pharmacolib import paths
+from pharmacolib.pk.engineer_pd import LOG_LINEAR_FORM, log_linear_floor
 
 # ── the algebra, in each syntax ───────────────────────────────────────────────────────────
 
@@ -34,13 +35,15 @@ from pharmacolib import paths
 _FRAC = "(exposure^gamma / (EC50^gamma + exposure^gamma))"
 
 
-def _expr_infix(ss_form: str, *, pow_op: str = "^", log_fn: str = "log") -> str:
+def _expr_infix(ss_form: str, *, pow_op: str = "^", log_fn: str = "log", piecewise_max: bool = False) -> str:
     """The response as an infix expression (SBML/roadrunner and MATLAB read this form)."""
     e = ss_form.replace("frac", _FRAC)
     if pow_op != "^":
         e = e.replace("^", pow_op)
     if log_fn != "log":
         e = e.replace("log(", f"{log_fn}(")
+    if piecewise_max:       # SBML: max() as piecewise, which every SBML level and roadrunner read
+        e = e.replace("max(exposure, exposure_min)", "piecewise(exposure, exposure > exposure_min, exposure_min)")
     return e
 
 
@@ -63,6 +66,10 @@ def _mathml(ss_form: str) -> str:
         "E0/(1 + Emax*frac)": f"<apply><divide/>{ci('E0')}<apply><plus/><cn>1</cn>{ef}</apply></apply>",
         "E0 + slope*exposure": f"<apply><plus/>{ci('E0')}<apply><times/>{ci('slope')}{ci('exposure')}</apply></apply>",
         "E0 + slope*log(exposure)": f"<apply><plus/>{ci('E0')}<apply><times/>{ci('slope')}<apply><ln/>{ci('exposure')}</apply></apply></apply>",
+        # max() as a piecewise: CellML 2.0's MathML subset has no <max/>
+        LOG_LINEAR_FORM: f"<apply><plus/>{ci('E0')}<apply><times/>{ci('slope')}<apply><ln/>"
+                         f"<piecewise><piece>{ci('exposure')}<apply><gt/>{ci('exposure')}{ci('exposure_min')}</apply></piece>"
+                         f"<otherwise>{ci('exposure_min')}</otherwise></piecewise></apply></apply></apply>",
     }
     if ss_form not in forms:
         raise ValueError(f"unknown sweep form {ss_form!r}")
@@ -90,9 +97,11 @@ def sweep_models(drug: str) -> list[dict]:
         text = mo.read_text(encoding="utf-8", errors="replace")
         m = re.search(r"StopTime\s*=\s*([-\d.eE+]+)", text)
         m2 = re.search(r"exposure_per_s\s*=\s*([-\d.eE+]+)", text)
+        m3 = re.search(r"exposure_min\s*=\s*([-\d.eE+]+)", text)
         out.append({"model_id": mo.stem, "dev": j,
                     "stop_time": float(m.group(1)) if m else 1000.0,
-                    "exposure_per_s": float(m2.group(1)) if m2 else 1.0})
+                    "exposure_per_s": float(m2.group(1)) if m2 else 1.0,
+                    "exposure_min": float(m3.group(1)) if m3 else None})
     return out
 
 
@@ -100,7 +109,11 @@ def _params(entry: dict) -> dict:
     p = dict(entry["dev"].get("parameters") or {})
     return {"E0": float(p.get("E0") or 0.0), "Emax": float(p.get("Emax") or 0.0),
             "EC50": float(p.get("EC50") or 1.0), "gamma": float(p.get("gamma") or 1.0),
-            "slope": float(p.get("slope") or 0.0), "exposure_per_s": entry["exposure_per_s"]}
+            "slope": float(p.get("slope") or 0.0), "exposure_per_s": entry["exposure_per_s"],
+            # the log-linear floor (engineer_pd.LOG_LINEAR_FORM): the .mo's own value, else the
+            # same rule from its range — every format holds the line at the same point
+            "exposure_min": entry.get("exposure_min")
+            or log_linear_floor(entry.get("stop_time") or 1000.0, entry["exposure_per_s"])}
 
 
 def _note(entry: dict) -> str:
@@ -122,12 +135,12 @@ def build_sbml(entry: dict) -> str:
     p, j = _params(entry), entry["dev"]
     m = simplesbml.SbmlModel()
     m.addCompartment(1.0, comp_id="sweep")
-    for k in ("E0", "Emax", "EC50", "gamma", "slope", "exposure_per_s"):
+    for k in ("E0", "Emax", "EC50", "gamma", "slope", "exposure_per_s", "exposure_min"):
         m.addParameter(k, p[k])
     m.addParameter("exposure", 0.0)
     m.addRateRule("exposure", "exposure_per_s")
     m.addParameter("response", p["E0"])
-    m.addAssignmentRule("response", _expr_infix(j["ss_form"], pow_op="^", log_fn="ln"))
+    m.addAssignmentRule("response", _expr_infix(j["ss_form"], pow_op="^", log_fn="ln", piecewise_max=True))
     xml = m.toSBML()
     try:
         import libsbml
@@ -186,7 +199,7 @@ def build_cellml(entry: dict) -> str:
         iv = f' initial_value="{init:.10g}"' if isinstance(init, (int, float)) else ""
         return f'    <variable name="{name}" units="dimensionless"{iv}/>\n'
     vars_ = [var("t"), var("exposure", 0.0), var("response")]
-    vars_ += [var(k, p[k]) for k in ("E0", "Emax", "EC50", "gamma", "slope", "exposure_per_s")]
+    vars_ += [var(k, p[k]) for k in ("E0", "Emax", "EC50", "gamma", "slope", "exposure_per_s", "exposure_min")]
     ode = ("      <apply><eq/>\n"
            "        <apply><diff/><bvar><ci>t</ci></bvar><ci>exposure</ci></apply>\n"
            "        <ci>exposure_per_s</ci>\n"
@@ -215,6 +228,7 @@ import matplotlib.pyplot as plt
 
 BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "{name}")
 E0, Emax, EC50, gamma, slope, exposure_per_s = {E0!r}, {Emax!r}, {EC50!r}, {gamma!r}, {slope!r}, {per_s!r}
+exposure_min = {exposure_min!r}   # a log-linear line is held at the first sweep point (log(0) = -inf)
 def response(exposure):
     frac = exposure**gamma / (EC50**gamma + exposure**gamma) if exposure > 0 else 0.0
     log = math.log
@@ -246,6 +260,7 @@ p.EC50 = {EC50!r};
 p.gamma = {gamma!r};
 p.slope = {slope!r};
 p.exposure_per_s = {per_s!r};
+p.exposure_min = {exposure_min!r};
 p.stop_time = {stop!r};
 p.form = '{form}';
 end
@@ -257,7 +272,7 @@ _RUN_M = '''\
 p = {name}_params();
 exposure = linspace(0, p.stop_time * p.exposure_per_s, 501);
 frac = exposure.^p.gamma ./ (p.EC50^p.gamma + exposure.^p.gamma);
-E0 = p.E0; Emax = p.Emax; slope = p.slope;
+E0 = p.E0; Emax = p.Emax; slope = p.slope; exposure_min = p.exposure_min;
 response = {expr_m};
 figure; plot(exposure, response, 'LineWidth', 1.5); grid on;
 xlabel('exposure [{xunit}]'); ylabel('response [{yunit}]'); title('{name}', 'Interpreter', 'none');
@@ -271,7 +286,8 @@ fclose(fid);
 
 def _expr_matlab(ss_form: str) -> str:
     e = ss_form.replace("Emax*frac", "Emax.*frac").replace("slope*exposure", "slope.*exposure") \
-        .replace("slope*log(exposure)", "slope.*log(exposure)")
+        .replace("slope*log(exposure)", "slope.*log(exposure)") \
+        .replace("slope*log(max(", "slope.*log(max(")
     return e.replace("E0*(", "E0.*(").replace("E0/(", "E0./(")
 
 
@@ -309,7 +325,8 @@ def export_drug(drug: str, *, sbml: bool = True, cellml: bool = True, matlab: bo
         # the Python runners put the units in "…" literals
         fmt = dict(name=mid, stop=e["stop_time"], xunit=xunit.replace('"', '\\"'),
                    yunit=yunit.replace('"', '\\"'), per_s=p["exposure_per_s"],
-                   E0=p["E0"], Emax=p["Emax"], EC50=p["EC50"], gamma=p["gamma"], slope=p["slope"])
+                   E0=p["E0"], Emax=p["Emax"], EC50=p["EC50"], gamma=p["gamma"], slope=p["slope"],
+                   exposure_min=p["exposure_min"])
         if sbml:
             try:
                 put(d / "models" / "sbml" / f"{mid}.sbml", build_sbml(e))

@@ -2,7 +2,8 @@
 """
 export/format_consistency.py — do all the formats a model ships in simulate the same model?
 
-For every emitted model (a KB payload models/fmu_params/{model}_params.json), run:
+For every emitted model (a KB payload models/fmu_params/{model}_params.json, and every
+models/modelica[/pd]/{model}.mo with no payload — see MODELS WITHOUT A PAYLOAD), run:
 
   omc       the authored Modelica model, models/modelica[/pd]/{model}.mo, with OpenModelica
             (Docker image or omc on PATH). THE CANONICAL RUN: every other format is compared
@@ -30,6 +31,15 @@ comparison only, those models are dosed like the exports — the .mo files are n
           are linear and time-invariant.
 PK_3M_* and TK_Retention_* exports reproduce adminTime and the pulse, so they keep both.
 --dose native compares every model as authored.
+
+MODELS WITHOUT A PAYLOAD. A model that extends no shared template gets no payload (fmu.py
+write_param_payload): the PD sweeps on PartialExposureResponseSweep (indirect response I–III,
+log-linear) and PK_General_Linear (nComp is structural). Their SBML/CellML/MATLAB exports are
+still checked against the .mo: the run settings a payload gives come from the .mo instead —
+stop_time from annotation(experiment(StopTime)), the observable from the class (response;
+C_central), a sweep's exposure_per_s from its modifier. fmpy runs the model's own
+models/fmu/{model}.fmu when there is one, else it is "missing"; wasm is "missing" (the site
+builds templates only). --mo-only selects these models alone.
 
 The shipped scripts write next to themselves, so each runs in a copy under --work; the KB is
 never written. Each format's curve is converted to SI on the same axes as the Modelica model
@@ -121,15 +131,56 @@ def find_mo(d: Path, mid: str) -> Path | None:
 _MODEL_ID_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
+_EXTENDS_RE = re.compile(r"^\s*extends\s+([\w.]+)", re.M)
+_STOP_RE = re.compile(r"experiment\s*\([^)]*?StopTime\s*=\s*([-+0-9.eE]+)")
+_PER_S_RE = re.compile(r"\bexposure_per_s\s*=\s*([-+0-9.eE]+)")
+
+# Classes a payload-less .mo can be checked through: {extends class (last name): (template
+# label, observables)}. The label is what the report groups by; a PD_ label makes kind() "pd".
+MO_CLASSES = {
+    "PartialExposureResponseSweep": ("PD_PartialExposureResponseSweep", ["response"]),
+    "PK_General_Linear": ("PK_General_Linear", ["C_central"]),
+}
+
+
+def mo_settings(mo: Path) -> dict | None:
+    """The payload fields the checker reads (template, observables, stop_time, a sweep's
+    exposure_per_s), read from a .mo that has no payload; None for a class it cannot check."""
+    try:
+        src = mo.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    m = _EXTENDS_RE.search(src)
+    cls = MO_CLASSES.get(m.group(1).rsplit(".", 1)[-1]) if m else None
+    if not cls:
+        return None
+    p = {"model_id": mo.stem, "template": cls[0], "observables": list(cls[1]), "parameters": {},
+         "source": "mo"}
+    st = _STOP_RE.search(src)
+    if st:
+        p["stop_time"] = float(st.group(1))
+    if cls[0].startswith("PD_"):
+        ps = _PER_S_RE.search(src)
+        if not ps:
+            return None
+        p["parameters"]["exposure_per_s"] = float(ps.group(1))
+    return p
+
+
 def targets(args) -> list[dict]:
     out = []
+    mo_only = getattr(args, "mo_only", False)
     for d in entity_dirs(args.drug, args.toxins, args.source):
+        with_payload = set()
         for pj in sorted((d / "models" / "fmu_params").glob("*_params.json")):
             try:
                 p = json.loads(pj.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
             mid = p.get("model_id") or pj.name[:-len("_params.json")]
+            with_payload.add(mid)
+            if mo_only:
+                continue
             if not _MODEL_ID_RE.fullmatch(mid):
                 # an ownCloud "(conflicted copy …)" file: not a Modelica name, and its loadFile
                 # parse error ("Missing token: EQUALS") failed every model in its OMC batch
@@ -143,6 +194,23 @@ def targets(args) -> list[dict]:
                         "payload": str(pj), "params": p, "mo": str(find_mo(d, mid) or ""),
                         "bolus": args.bolus_duration if args.dose == "bolus" and dose_at_zero(p.get("template")) else None})
             out[-1]["dosing"] = f"bolus{out[-1]['bolus']:g}" if out[-1]["bolus"] else "native"
+        mdir = d / "models" / "modelica"
+        for mo in sorted([*mdir.glob("*.mo"), *(mdir / "pd").glob("*.mo")]):
+            mid = mo.stem
+            if mid in with_payload or not _MODEL_ID_RE.fullmatch(mid):
+                continue
+            p = mo_settings(mo)
+            if p is None:
+                continue
+            if args.template and p["template"] not in args.template:
+                continue
+            if args.model and not any(re.search(m, mid) for m in args.model):
+                continue
+            own = d / "models" / "fmu" / f"{mid}.fmu"
+            out.append({"entity": d.name, "dir": str(d), "model": mid, "template": p["template"],
+                        "payload": "", "params": p, "mo": str(mo), "fmu": str(own) if own.is_file() else "",
+                        "bolus": args.bolus_duration if args.dose == "bolus" and dose_at_zero(p["template"]) else None})
+            out[-1]["dosing"] = f"bolus{out[-1]['bolus']:g}" if out[-1]["bolus"] else "native"
     if args.limit:
         out = out[:args.limit]
     return out
@@ -150,7 +218,9 @@ def targets(args) -> list[dict]:
 
 # Templates whose SBML/CellML/MATLAB exports give the dose at t = 0 (one molecule, bolus into
 # central or depot). PK_3M_* and TK_Retention_* exports reproduce adminTime + the pulse.
-DOSE_AT_ZERO = ("PK_1C", "PK_1C_enteral", "PK_2C", "PK_2C_enteral", "PK_3C", "PK_3C_enteral")
+# PK_General_Linear (no payload, own FMU) exports its dose as an initial amount too.
+DOSE_AT_ZERO = ("PK_1C", "PK_1C_enteral", "PK_2C", "PK_2C_enteral", "PK_3C", "PK_3C_enteral",
+                "PK_General_Linear")
 
 
 # The runs --dose changes; the shipped scripts (sbml, cellml, matlab) run as exported.
@@ -211,7 +281,11 @@ def load_series(work: Path, t: dict, fmt: str) -> dict | None:
 
 
 def pending(work: Path, ts: list[dict], fmt: str, force: bool) -> list[dict]:
-    return [t for t in ts if force or load_series(work, t, fmt) is None]
+    """The targets with no stored *fmt* run. A model with no payload always redoes fmpy and wasm
+    (a file check, or its own FMU): a curve stored while it had a payload ran a template that
+    no longer stands for it."""
+    return [t for t in ts if force or load_series(work, t, fmt) is None
+            or (fmt in ("fmpy", "wasm") and not t.get("payload"))]
 
 
 # ── unit conversion of the shipped scripts' outputs ─────────────────────────────────────────
@@ -519,6 +593,9 @@ def template_fmu(template: str, dirs: list[Path]) -> Path | None:
 
 def _wasm_job(work: Path, t: dict, site: Path, timeout: int) -> str:
     p = t["params"]
+    if not t["payload"]:        # the site builds WebAssembly for templates only
+        save_series(work, t, "wasm", error="not exported", note="missing")
+        return "missing"
     if not (site / "assets" / "fmu" / f"{t['template']}.js").is_file():
         save_series(work, t, "wasm", error=f"no WebAssembly build {t['template']}.js in {site}/assets/fmu")
         return "error"
@@ -950,6 +1027,8 @@ def main(argv=None) -> int:
     ap.add_argument("--source", action="append",
                     help="a run group (dg-C09A, tg-PEST-1) or panel (dbs, dph, dse, pgx, toxins, …); repeatable")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--mo-only", action="store_true",
+                    help="only the models with no payload, checked through their .mo (see MODELS WITHOUT A PAYLOAD)")
     ap.add_argument("--toxins", action="store_true",
                     help="with no --drug/--source: every toxin too (default: drugs only)")
     ap.add_argument("--formats", default=",".join(FORMATS), help=f"comma list from {','.join(FORMATS)}")
@@ -1027,6 +1106,12 @@ def main(argv=None) -> int:
         else:
             jobs = []
             for t in pending(work, ts, "fmpy", "fmpy" in forced):
+                if not t["payload"]:            # no template: the model's own FMU, if built
+                    if t.get("fmu"):
+                        jobs.append((t, t["fmu"]))
+                    else:
+                        save_series(work, t, "fmpy", error="not exported", note="missing")
+                    continue
                 f = template_fmu(t["template"], fmu_dirs)
                 if not f:
                     save_series(work, t, "fmpy", error=f"no {t['template']}.fmu in {', '.join(map(str, fmu_dirs))}")

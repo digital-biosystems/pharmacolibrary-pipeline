@@ -541,7 +541,7 @@ def bind_pd_sweep(record: dict, *, drug: str | None = None) -> dict | None:
 
     ss_form = _TURNOVER_FORM.get(mechanism) if template == "turnover" else (
         "E0 + Emax*frac" if template == "sigmoid_emax" else
-        "E0 + slope*exposure" if template == "linear" else "E0 + slope*log(exposure)")
+        "E0 + slope*exposure" if template == "linear" else LOG_LINEAR_FORM)
     return {
         "template": template, "family": family, "mechanism": mechanism, "ss_form": ss_form,
         "E0": e0, "Emax": emax, "EC50": ec50, "gamma": gamma, "slope": slope,
@@ -551,6 +551,20 @@ def bind_pd_sweep(record: dict, *, drug: str | None = None) -> dict | None:
         "units": units, "bound": bound, "defaulted": defaulted, "flags": flags,
         "refused": None,
     }
+
+
+# log(exposure) is −inf at the sweep's start (exposure = 0): OpenModelica stopped at t = 0, the
+# CellML script raised "math domain error", SBML and MATLAB wrote −inf (all 13 drug log-linear
+# sweeps). The line is held at its value at the first sweep point (1/500 of the range) below
+# it. Interim — the log-linear family is due a closer review (how the papers define the
+# exposure axis, a reference concentration C0 in log(C/C0), the range swept).
+LOG_LINEAR_FORM = "E0 + slope*log(max(exposure, exposure_min))"
+LOG_LINEAR_POINTS = 500
+
+
+def log_linear_floor(stop: float, exposure_per_s: float) -> float:
+    """exposure_min of a log-linear sweep [kg/m3]: its first sweep point."""
+    return float(stop) * float(exposure_per_s) / LOG_LINEAR_POINTS
 
 
 def _refuse(record: dict, why: str) -> dict:
@@ -811,6 +825,8 @@ def render_pd_sweep_mo(drug: str, stem: str, binding: dict) -> tuple[str, str]:
                   "    Emax = 0, EC50 = 1,      // unused by a line",
                   f"    exposure_per_s = {_f(exposure_per_s)});",
                   f"  parameter Real slope = {_f(b['slope'])}   \"{disp('slope')}\";",
+                  f"  parameter Real exposure_min = {_f(log_linear_floor(stop, exposure_per_s))}"
+                  "   \"[kg/m3] the first sweep point: log(0) is -inf, the curve starts here\";",
                   "equation",
                   f"  response = {b['ss_form']};"]
     for fl in b.get("flags") or []:
