@@ -2908,7 +2908,8 @@ def _prune_stale_models(models_dir: Path, drug: str, keep_uids,
     # present. When a shipped copy exists, the quarantined one is by definition superseded.
     review_dir = models_dir / "_needs_review"
     if review_dir.is_dir():
-        shipped = {f.name.split(".", 1)[0] for f in models_dir.glob(f"{prefix}*") if f.is_file()}
+        # the .mo only: a file beside it ({id}.README.md, {id}.deviation.json) is not a model
+        shipped = {f.name.split(".", 1)[0] for f in models_dir.glob(f"{prefix}*.mo") if f.is_file()}
         quarantined_keep = None
         if quarantine_keep_uids is not None:
             quarantined_keep = {

@@ -4754,6 +4754,12 @@ def _classify_covariate_label(label: str, *, in_covariate_model: bool = False) -
     return None
 
 
+def _covariate_head(label: str) -> str:
+    """The parameter a covariate-level row names before its covariate: 'V_c/F-Weight power' ->
+    'V_c/F', 'fm1~PM' -> 'fm1' (Jung_2024); the label itself when it names none."""
+    return re.split(r"[-–—~]|\bfor\b|[\s_]covariate\b", label, 1)[0].strip()
+
+
 def _cov_symbol(label: str) -> str:
     """Stable symbol for a covariate-level Q900 row: the verbatim label slugged
     ('Renal - Severe impairment' -> 'renal_severe_impairment'). Deterministic and auditable —
@@ -5990,12 +5996,15 @@ def interpret_paper(stem: str, records: list[dict], screen_result: dict,
                 # ('V_c/F-Weight power' -> theta_v1_f_weight_power), matching the symbols the
                 # covariate-effect path emits; a bare level row ('Sex - male') keeps its own
                 # slug, since it names no parent.
-                _head = (_beta[0] if _beta else
-                         re.split(r"[-–—]|\bfor\b|[\s_]covariate\b", base, 1)[0].strip())
+                # 'fm1~PM' (Jung_2024) names its parent before the tilde, as 'V_c/F-Weight' does
+                # before the dash: unsplit it linked nothing and fell to the first clearance row
+                # below, so the PM shift on logit(fm1) became exp(−0.996) on the H4 clearance
+                _tilde = not _beta and "~" in base
+                _head = _beta[0] if _beta else _covariate_head(base)
                 _hp = link_parameter(_head) if _head and _head != base else {"parameter_id": NIL_ID}
                 parent = next((x["parameter_id"] for x in model["parameters"]
                                if x["parameter_id"] == _hp.get("parameter_id")), None)
-                if parent:
+                if parent and not _tilde:
                     sym = _cov_symbol("_".join(x for x in (
                         "theta", _hp.get("parameter_name") or parent,
                         cov.get("covariate") or "cov", cov.get("reference_category") or "",

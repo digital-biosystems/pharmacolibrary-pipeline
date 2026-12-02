@@ -164,6 +164,10 @@ benchmark-*/
 /data/truth/**
 !/data/truth/**/
 !/data/truth/**/_truth_*.yaml
+# hand-authored exemplars (export.curated): the spec and the authored model are sources, not
+# outputs — untracked, the clopidogrel spec was lost once and had to be rebuilt
+!/data/truth/**/_curated_models.yaml
+!/data/truth/**/models/curated/*.mo
 
 # WHO ATC/DDD snapshots are third-party data: regenerate with `python -m pharmacolib.inputs.download --source atc`
 # (paths.who_atc_csv finds the newest one); the scraper copies each snapshot to /data/inputs/ as well

@@ -62,6 +62,14 @@ def _num(v: float) -> str:
     return format(float(v), ".17g")
 
 
+def _cn(v) -> str:
+    """A number for a MathML <cn> in CellML: positional, never exponent notation — CellML 2.0
+    allows only a basic real number there, and libCellML rejects '2.0625e-05' (the clopidogrel
+    H4 clearance). The shortest digits that round-trip, so nothing is lost."""
+    import numpy as np
+    return np.format_float_positional(float(v), unique=True, trim="-")
+
+
 def _same(a: float, b: float) -> bool:
     return math.isclose(a, b, rel_tol=1e-12, abs_tol=0.0)
 
@@ -170,11 +178,11 @@ def merge_cellml(texts: dict, name: str, base: str, gene: str) -> str:
     eqs = []
     for n in sorted(diffs):
         u, v = ref_vars[n]
-        pieces = "".join(f'<piece><cn cellml:units="{u}">{_num(diffs[n][ph])}</cn><apply><eq/>'
+        pieces = "".join(f'<piece><cn cellml:units="{u}">{_cn(diffs[n][ph])}</cn><apply><eq/>'
                          f'<ci>metabolizer</ci><cn cellml:units="dimensionless">{_code(ph)}</cn>'
                          f'</apply></piece>' for ph in order if ph in diffs[n])
         eqs.append(f'<apply><eq/><ci>{n}</ci><piecewise>{pieces}<otherwise>'
-                   f'<cn cellml:units="{u}">{v}</cn></otherwise></piecewise></apply>')
+                   f'<cn cellml:units="{u}">{_cn(v)}</cn></otherwise></piecewise></apply>')
     eq_indent = indent + "  "
     out = out[:mtag.end()] + "".join(f"\n{eq_indent}{e}" for e in eqs) + out[mtag.end():]
     out = out.replace(f'name="{base}"', f'name="{name}"', 1)

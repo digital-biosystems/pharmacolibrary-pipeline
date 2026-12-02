@@ -1,0 +1,142 @@
+# Hand-authored exemplar models (pharmacolib.export.curated). Each entry describes the
+# authored Modelica file in ../models/curated/ so that SBML, CellML, MATLAB and SimBiology
+# can be emitted from the same system. Rebuilt on 2026-12-02 from the knowledge base's
+# papers/_curatedv2.yaml (structure, observables, verification) and the authored .mo
+# (dosing, absorption, stop time); the earlier copy was never tracked and was lost.
+Jung_2024::EM:
+  model_id: Clopidogrel_Jung2024
+  modelica_class: Clopidogrel_Jung2024
+  model_file: Clopidogrel_Jung2024.mo
+  structure_from: Jung_2024
+  population: CYP2C19 extensive (normal) metaboliser
+  study_population: healthy male participants
+  measured_compound: clopidogrel
+  topology_template: general_linear
+  parameterization: apparent
+  source_checked: Jung 2024, population PK-PD modelling of clopidogrel for dose optimisation
+  curated_by: Tomas Kulhanek
+  curated_at: '2026-09-09'
+  reason: Reference implementation of the parent/H4/carboxylic-acid structure for
+    the CYP2C19 extensive metaboliser. The extracted records for this paper capture
+    the population mean and its standard deviation as parameter lists; this is the
+    assembled, simulatable model.
+  structure:
+    moieties:
+    - name: clopidogrel
+      role: pro-drug (parent)
+      compartments: 3
+      detail:
+      - id: hepatic
+        volume_L: 1463.92
+        note: dosing/first-pass compartment; VH = Vc
+      - id: central
+        volume_L: 1463.92
+      - id: peripheral
+        volume_L: 2823.98
+      transfers:
+      - between:
+        - hepatic
+        - central
+        clearance_L_h: 845.7
+        symbol: Qc
+        direction: two_way
+      - between:
+        - central
+        - peripheral
+        clearance_L_h: 587.93
+        symbol: Qp
+        direction: two_way
+      elimination:
+      - from: hepatic
+        clearance: fmother*CLC
+        symbol: CLm11
+        clearance_resolved_L_h: 370.29
+        note: the 4% not going to either measured metabolite; 0.040 x CLc
+    - name: clopidogrel H4
+      role: active metabolite
+      compartments: 1
+      detail:
+      - id: central_H4
+        volume_L: 51.45
+      elimination:
+      - from: central_H4
+        clearance_L_h: 74.25
+        symbol: CLm1
+    - name: clopidogrel carboxylic acid
+      role: inactive metabolite
+      compartments: 2
+      detail:
+      - id: central_carboxylic_acid
+        volume_L: 17.34
+      - id: peripheral_carboxylic_acid
+        volume_L: 51.89
+      transfers:
+      - between:
+        - central_carboxylic_acid
+        - peripheral_carboxylic_acid
+        clearance_L_h: 4.476
+        symbol: Qm2
+        direction: two_way
+      elimination:
+      - from: central_carboxylic_acid
+        clearance_L_h: 7.248
+        symbol: CLm2
+    conversions:
+    - from: hepatic
+      to: central_H4
+      clearance: fmH4*CLC
+      symbol: Qhm1
+      fraction: 0.12
+      direction: one_way
+      clearance_resolved_L_h: 1110.87
+    - from: hepatic
+      to: central_carboxylic_acid
+      clearance: fmcarbo*CLC
+      symbol: Qhm2
+      fraction: 0.84
+      direction: one_way
+      clearance_resolved_L_h: 7776.12
+    modelica_realisation:
+      transfer_component: Pharmacolibrary.Pharmacokinetic.TransferFirstOrderNonSym
+      two_way: CLa == CLb
+      one_way: CLa == 0, CLb == the formation clearance
+  dosing:
+    into: hepatic
+    admin_mass_kg: 0.0003
+    bioavailability: 1
+    dose_basis: single 300 mg oral dose
+  absorption:
+    ka_per_h: 19.64
+    tlag_h: 0.196
+  simulation:
+    stop_time: 86400
+  observables:
+  - variable: central.C
+    label: clopidogrel (parent)
+  - variable: central_H4.C
+    label: clopidogrel H4 (active metabolite)
+  - variable: central_carboxylic_acid.C
+    label: clopidogrel carboxylic acid (inactive metabolite)
+  verification:
+    omc_version: OpenModelica 1.26.7
+    checked: 2026-09-09
+    check_model: passed (139 equations, 139 variables)
+    simulates: true
+    peaks:
+      central.C:
+        value: 1.23883e-05
+        t_hours: 0.597
+        c_24h: 1.52e-07
+        clinical: 12.4 ng/mL
+      central_H4.C:
+        value: 0.000418679
+        t_hours: 0.55
+        c_24h: 2.08e-07
+        clinical: 419 ng/mL
+      central_carboxylic_acid.C:
+        value: 0.0103504
+        t_hours: 0.642
+        c_24h: 0.000251
+        clinical: 10.4 ug/mL
+    dose_linear: true
+    parameters_match_truth: true

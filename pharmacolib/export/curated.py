@@ -22,15 +22,20 @@ All five describe ONE system of linear ODEs, assembled once here, so they cannot
 
 Everything is SI internally (kg, m^3, s), matching the Modelica; the yaml states L and L/h.
 
+The spec (papers/_curated_models.yaml) and the authored .mo (models/curated/) live in the truth
+tree, tracked in git; promote() copies the spec into the KB's papers/_curatedv2.yaml. The
+formats are written into the KB's models/ beside every other model's (emit_kb), a curated PGx
+scenario's too (emit_pgx_kb), and pk.bundle packages them: the archives under docs/, each
+archive's README also in the KB as {id}.README.md.
+
     python -m pharmacolib.export.curated --drug clopidogrel
-    python -m pharmacolib.export.curated --drug clopidogrel --validate
+    python -m pharmacolib.export.curated --drug clopidogrel --no-fmu --dry-run
 """
 from __future__ import annotations
 
 import argparse
-import io
-import shutil
-import zipfile
+import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -40,9 +45,9 @@ from pharmacolib import paths
 
 CURATED_FILE = "_curated_models.yaml"
 TRUTH_FILE = "_truth_pk.yaml"
-ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
 
 L_TO_M3 = 1e-3
+CURATED_FMU_STEP = 0.005      # s, the FMU driver's default step (emit_kb)
 LH_TO_M3S = 1e-3 / 3600.0
 
 
@@ -270,18 +275,28 @@ def emit_sbml(s: System) -> str:
 
 _CELLML_HEAD = """<?xml version="1.0" encoding="UTF-8"?>
 <model xmlns="http://www.cellml.org/cellml/2.0#" name="{name}">
+  <units name="per_second"><unit units="second" exponent="-1"/></units>
+  <units name="metre3"><unit units="metre" exponent="3"/></units>
+  <units name="kilogram_per_metre3"><unit units="kilogram"/><unit units="metre" exponent="-3"/></units>
+  <units name="kilogram_per_second"><unit units="kilogram"/><unit units="second" exponent="-1"/></units>
+  <units name="metre3_per_second"><unit units="metre" exponent="3"/><unit units="second" exponent="-1"/></units>
   <component name="{name}">
 """
 
 
 def _mathml(expr_lines: list) -> str:
-    return ("    <math xmlns=\"http://www.w3.org/1998/Math/MathML\">\n"
+    # the cellml prefix is declared for <cn cellml:units>; a PGx merge (export.pgx_formats)
+    # adds its piecewise selections inside this block
+    return ("    <math xmlns=\"http://www.w3.org/1998/Math/MathML\" "
+            "xmlns:cellml=\"http://www.cellml.org/cellml/2.0#\">\n"
             + "\n".join(expr_lines) + "\n    </math>\n")
 
 
 def emit_cellml(s: System) -> str:
     """CellML 2.0, one component, states as amounts. MathML is written directly — the flows
-    are simple products and differences, so a generator is clearer than a dependency."""
+    are simple products and differences, so a generator is clearer than a dependency. Valid
+    for libCellML's validator and analyser (the derived units are declared), so the runner
+    simulates this file and nothing else."""
     def var(name, units, init=None, iv=""):
         i = f' initial_value="{init}"' if init is not None else ""
         return f'    <variable name="{name}" units="{units}"{i}{iv}/>\n'
@@ -291,11 +306,11 @@ def emit_cellml(s: System) -> str:
     out.append(var("A_depot", "kilogram", init=repr(s.F * s.dose_kg)))
     out.append(var("ka", "per_second", init=repr(s.ka)))
     out.append(var("Tlag", "second", init=repr(s.tlag_s)))
+    out.append(var("absorption", "kilogram_per_second"))
     for cid, V, _ in s.comps:
         out.append(var(f"A_{cid}", "kilogram", init="0"))
         out.append(var(f"V_{cid}", "metre3", init=repr(V)))
         out.append(var(f"C_{cid}", "kilogram_per_metre3"))
-    flows = []
     for k, (i, j, cl, sym) in enumerate(s.two_way):
         out.append(var(f"CL_{sym or k}", "metre3_per_second", init=repr(cl)))
     for k, (i, j, cl, sym) in enumerate(s.one_way):
@@ -307,7 +322,14 @@ def emit_cellml(s: System) -> str:
     for cid, _, _ in s.comps:
         eqs.append(f"      <apply><eq/><ci>C_{cid}</ci>"
                    f"<apply><divide/><ci>A_{cid}</ci><ci>V_{cid}</ci></apply></apply>")
-    absorb = ("<apply><times/><ci>ka</ci><ci>A_depot</ci></apply>")
+    # absorption is held off until the lag time has passed, as in the Modelica model's
+    # PeriodicDose_Enteral and the SBML, MATLAB and SimBiology renderings
+    eqs.append("      <apply><eq/><ci>absorption</ci><piecewise><piece>"
+               "<apply><times/><ci>ka</ci><ci>A_depot</ci></apply>"
+               "<apply><geq/><ci>time</ci><ci>Tlag</ci></apply></piece>"
+               "<otherwise><cn cellml:units=\"kilogram_per_second\">0</cn></otherwise>"
+               "</piecewise></apply>")
+    absorb = "<ci>absorption</ci>"
     eqs.append("      <apply><eq/><apply><diff/><bvar><ci>time</ci></bvar><ci>A_depot</ci></apply>"
                f"<apply><minus/>{absorb}</apply></apply>")
     terms = {cid: [] for cid, _, _ in s.comps}
@@ -503,89 +525,148 @@ _PY_RUNNER = '''"""Simulate {name} from its {fmt} description and write {name}.c
 {body}
 '''
 
-_SBML_RUNNER = '''"""Simulate {name}.sbml and write {name}.csv/.png.
+_SBML_RUNNER = '''\"\"\"Simulate {name}.sbml and write {name}.csv/.png.
 
 Needs libroadrunner:  pip install libroadrunner matplotlib
 Any SBML-capable simulator will also load the file — it is plain SBML L3 with no extensions.
-"""
+The species are AMOUNTS (kg) in one unit compartment; the concentration of a compartment is
+its amount over its volume parameter V_<compartment> (m^3), and that is what this writes.
+\"\"\"
+import os
+
 import roadrunner
 
-rr = roadrunner.RoadRunner("{name}.sbml")
-sel = ["time"] + {sel!r}
-rr.selections = sel
-res = rr.simulate(0, {stop:g}, 4001)
+BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "{name}")
+OBSERVED = {observed!r}            # compartment ids
+xml = open(BASE + ".sbml").read()
+rr = roadrunner.RoadRunner(xml)
+rr.selections = ["time"] + ["A_" + c for c in OBSERVED]
+res = rr.simulate(0, {stop:g}, {npts})
+t = res[:, 0]
+conc = [res[:, k + 1] / rr["V_" + c] for k, c in enumerate(OBSERVED)]
 
-with open("{name}.csv", "w") as fh:
-    fh.write(",".join(sel) + "\\n")
-    for row in res:
-        fh.write(",".join("%.10g" % float(v) for v in row) + "\\n")
-print("wrote {name}.csv")
+with open(BASE + ".csv", "w") as fh:
+    fh.write("time," + ",".join("C_" + c for c in OBSERVED) + "\\n")
+    for i in range(len(t)):
+        fh.write(",".join(["%.10g" % float(t[i])] + ["%.10g" % float(c[i]) for c in conc]) + "\\n")
+print("wrote " + BASE + ".csv")
 
 try:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    for k, name in enumerate(sel[1:], start=1):
-        plt.plot(res[:, 0] / 3600, res[:, k], label=name)
+    for c, y in zip(OBSERVED, conc):
+        plt.plot(t / 3600, y, label="C_" + c)
     plt.xlabel("time (h)"); plt.ylabel("concentration (kg/m3 = g/L)")
     plt.legend(); plt.grid(True); plt.tight_layout()
-    plt.savefig("{name}.png", dpi=150)
-    print("wrote {name}.png")
+    plt.savefig(BASE + ".png", dpi=150)
+    print("wrote " + BASE + ".png")
 except ImportError:
     print("matplotlib not installed — skipped the plot")
 '''
 
-_CELLML_RUNNER = '''"""Simulate {name}.cellml and write {name}.csv/.png.
+_CELLML_RUNNER = '''\"\"\"Simulate {name}.cellml and write {name}.csv/.png.
 
-The .cellml file is CellML 2.0 and opens in OpenCOR as it is. This runner does not need a
-CellML runtime: it integrates the same system directly with SciPy, so the bundle is runnable
-with  pip install scipy matplotlib  alone.
-"""
+The .cellml file is CellML 2.0 (it opens in OpenCOR as it is). This runner turns that file
+into Python with libCellML and integrates it with SciPy, so what it simulates is the file
+itself:  pip install libcellml scipy matplotlib  (libCellML 0.6 and 0.7+).
+\"\"\"
+import os
+
 import numpy as np
+import libcellml as lc
 from scipy.integrate import solve_ivp
 
-V = {V!r}                    # m^3, in compartment order
-NAMES = {names!r}
-DOSE, KA, TLAG, DOSE_IDX = {dose!r}, {ka!r}, {tlag!r}, {dose_idx}
-TWO_WAY = {two_way!r}        # (i, j, CL)  two-way distribution
-ONE_WAY = {one_way!r}        # (i, j, CL)  ONE-WAY metabolite formation
-ELIM = {elim!r}              # (i, CL)
+BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "{name}")
+OBSERVED = {observed!r}            # compartment ids; the outputs are C_<id>
+NAME = os.path.basename(BASE)
+model = lc.Parser().parseModel(open(BASE + ".cellml").read())
+validator = lc.Validator(); validator.validateModel(model)
+if validator.errorCount():
+    raise SystemExit(NAME + ".cellml is not valid: " + validator.error(0).description())
+analyser = lc.Analyser(); analyser.analyseModel(model)
+if analyser.errorCount():
+    raise SystemExit(NAME + ".cellml is not solvable: " + analyser.error(0).description())
+profile = lc.GeneratorProfile(lc.GeneratorProfile.Profile.PYTHON)
+generator = lc.Generator()
+if hasattr(generator, "setModel"):                         # libCellML < 0.7
+    generator.setProfile(profile)
+    generator.setModel(analyser.model())
+    code = generator.implementationCode()
+else:                                                      # libCellML >= 0.7
+    code = generator.implementationCode(analyser.analyserModel(), profile)
+ns = {{}}
+exec(compile(code, "<generated>", "exec"), ns)
+new_states = ns["create_states_array"]
+if "create_variables_array" in ns:                         # < 0.7: one variables array
+    states, _v = new_states(), ns["create_variables_array"]()
+    ns["initialise_variables"](states, new_states(), _v)
+    ns["compute_computed_constants"](_v)
+    _names = [i["name"] for i in ns.get("VARIABLE_INFO", [])]
 
-def rhs(t, y):
-    dy = np.zeros_like(y)
-    C = y[1:] / np.asarray(V)
-    absorbed = KA * y[0] if t >= TLAG else 0.0
-    dy[0] -= absorbed
-    dy[1 + DOSE_IDX] += absorbed
-    for i, j, cl in TWO_WAY:
-        f = cl * (C[i] - C[j]);  dy[1+i] -= f;  dy[1+j] += f
-    for i, j, cl in ONE_WAY:
-        f = cl * C[i];           dy[1+i] -= f;  dy[1+j] += f
-    for i, cl in ELIM:
-        dy[1+i] -= cl * C[i]
-    return dy
+    def rhs(t, y):
+        r = new_states()
+        ns["compute_rates"](t, list(y), r, _v)
+        return list(r)
 
-y0 = np.zeros(1 + len(V));  y0[0] = DOSE
-t_eval = np.linspace(0, {stop:g}, 4001)
-sol = solve_ivp(rhs, (0, {stop:g}), y0, t_eval=t_eval, method="LSODA", rtol=1e-8, atol=1e-16)
-conc = {{n: sol.y[1+k] / V[k] for k, n in enumerate(NAMES)}}
+    def values_at(t, y):
+        v = list(_v)
+        ns["compute_variables"](t, list(y), new_states(), v)
+        return dict(zip(_names, v))
+else:
+    _pick = lambda *ks: next(ns[k] for k in ks if k in ns)   # noqa: E731
+    states, _r0 = new_states(), new_states()
+    _c = ns["create_constants_array"]()
+    _cc = ns["create_computed_constants_array"]()
+    _a = _pick("create_algebraic_variables_array", "create_algebraic_array")()
+    _pick("initialise_arrays", "initialise_variables")(states, _r0, _c, _cc, _a)
+    ns["compute_computed_constants"](0.0, states, _r0, _c, _cc, _a)
+    _info = (ns.get("CONSTANT_INFO", []), ns.get("COMPUTED_CONSTANT_INFO", []),
+             ns.get("ALGEBRAIC_VARIABLE_INFO", ns.get("ALGEBRAIC_INFO", [])))
 
-with open("{name}.csv", "w") as fh:
-    fh.write("time," + ",".join(NAMES) + "\\n")
-    for k in range(len(sol.t)):
-        fh.write(",".join(["%.10g" % float(sol.t[k])]
-                          + ["%.10g" % float(conc[n][k]) for n in NAMES]) + "\\n")
-print("wrote {name}.csv")
+    def rhs(t, y):
+        r = new_states()
+        ns["compute_rates"](t, list(y), r, _c, _cc, _a)
+        return list(r)
+
+    def values_at(t, y):
+        a = list(_a)
+        ns["compute_variables"](t, list(y), new_states(), _c, _cc, a)
+        out = {{}}
+        for info, arr in zip(_info, (_c, _cc, a)):
+            out.update({{i["name"]: x for i, x in zip(info, arr)}})
+        return out
+
+# integrated in two pieces, split at the lag time, so the solver sees the absorption start
+TLAG = values_at(0.0, list(states))["Tlag"]
+t_eval = np.linspace(0.0, {stop:g}, {npts})
+ts, ys, y0 = [], [], list(states)
+cuts = sorted({{0.0, {stop:g}, *([TLAG] if 0.0 < TLAG < {stop:g} else [])}})
+for a, b in zip(cuts[:-1], cuts[1:]):
+    te = t_eval[(t_eval >= a) & (t_eval <= b)]
+    sol = solve_ivp(rhs, (a, b), y0, t_eval=np.unique(np.r_[a, te, b]),
+                    method="LSODA", rtol=1e-10, atol=1e-16)
+    if not sol.success:
+        raise SystemExit("integration failed: " + sol.message)
+    keep = np.isin(sol.t, t_eval) & ((sol.t > a) if ts else True)
+    ts += list(sol.t[keep]); ys += list(sol.y[:, keep].T); y0 = list(sol.y[:, -1])
+cols = {{c: [float(values_at(tk, yk)["C_" + c]) for tk, yk in zip(ts, ys)] for c in OBSERVED}}
+
+with open(BASE + ".csv", "w") as fh:
+    fh.write("time," + ",".join("C_" + c for c in OBSERVED) + "\\n")
+    for k, tk in enumerate(ts):
+        fh.write(",".join(["%.10g" % float(tk)] + ["%.10g" % cols[c][k] for c in OBSERVED]) + "\\n")
+print("wrote " + BASE + ".csv")
 
 try:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    for n in {observed!r}:
-        plt.plot(sol.t / 3600, conc[n], label=n)
+    for c in OBSERVED:
+        plt.plot(np.asarray(ts) / 3600, cols[c], label="C_" + c)
     plt.xlabel("time (h)"); plt.ylabel("concentration (kg/m3 = g/L)")
-    plt.legend(); plt.grid(True); plt.tight_layout(); plt.savefig("{name}.png", dpi=150)
-    print("wrote {name}.png")
+    plt.legend(); plt.grid(True); plt.tight_layout(); plt.savefig(BASE + ".png", dpi=150)
+    print("wrote " + BASE + ".png")
 except ImportError:
     print("matplotlib not installed — skipped the plot")
 '''
@@ -616,12 +697,16 @@ _HOWTO = {
 
 
 def readme(fmt: str, s: System, spec: dict, drug: str, files: list) -> str:
+    """The archive's README of one format of a curated exemplar (pk.bundle packages it and keeps
+    it in the KB as {id}.README.md beside the files)."""
     authored = fmt == "modelica"
     L = [f"# {drug} — `{s.name}` ({fmt})", "",
          "**This is a hand-authored reference model, not a machine extraction.**", ""]
     L.append("The Modelica file in the Modelica bundle is written and checked by a person. "
              + ("This bundle IS that file, verbatim, with a script to run it."
                 if authored else
+                "This bundle is that model compiled to an FMU by OpenModelica."
+                if fmt == "fmi" and any(f.suffix == ".fmu" for f in files) else
                 f"This bundle is DERIVED from it: the same compartments, volumes and flows "
                 f"re-expressed as {fmt}, generated from the model's curated structure so it "
                 f"cannot drift from the original."))
@@ -644,6 +729,11 @@ def readme(fmt: str, s: System, spec: dict, drug: str, files: list) -> str:
     for f in files:
         if f.name.endswith(".mo"):
             what = "the authored model (the reference)"
+        elif f.name.endswith(".fmu"):
+            what = "the authored model compiled to an FMU (FMI 2.0 co-simulation)"
+        elif f.name.endswith("_params.json"):
+            what = ("the model's parameters on the shared PK_3M_3C template FMU (the template is "
+                    "linked on the record's page)")
         elif f.name.startswith("run_"):
             what = "run script — simulates and writes a CSV and a plot"
         elif f.name.endswith("_params.m"):
@@ -671,35 +761,256 @@ def readme(fmt: str, s: System, spec: dict, drug: str, files: list) -> str:
                  "concentration in kg/m³ is the same number as g/L.")
     L += ["", "---", "",
           f"Curated by {spec.get('curated_by', 'unknown')} ({spec.get('curated_at', '')}). "
-          "Packaged by `pharmacolib.export.curated`.", ""]
+          "Emitted by `pharmacolib.export.curated`, packaged by `pharmacolib.pk.bundle`.", ""]
     return "\n".join(L)
 
 
-def _zip_bytes(files: list, extra: dict) -> bytes:
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        items = [(f.name, f.read_bytes()) for f in files]
-        items += [(n, c.encode("utf-8")) for n, c in extra.items()]
-        for name, data in sorted(items):
-            info = zipfile.ZipInfo(name, date_time=ZIP_EPOCH)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o644 << 16
-            z.writestr(info, data)
-    return buf.getvalue()
+def _write(f: Path, text, *, dry_run: bool = False) -> str:
+    """Write *text* to *f* unless it already holds exactly that.
+    Returns 'written' | 'unchanged' | 'would write'."""
+    data = text.encode("utf-8") if isinstance(text, str) else text
+    if f.is_file() and f.read_bytes() == data:
+        return "unchanged"
+    if dry_run:
+        return "would write"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(data)
+    return "written"
 
 
-def build_bundles(drug: str, *, docs_dir: Path | None = None, staging: Path | None = None,
-                  record: str | None = None, dry_run: bool = False) -> dict:
-    """Emit all five formats for every curated exemplar of *drug* and zip them into the
-    record's directory under docs/. Returns {record_key: {fmt: path}}."""
+def _npts(stop: float) -> int:
+    """Output points: 30 s or finer, so the 0.2-0.6 h peaks are resolved (AUC by trapezoid)."""
+    return max(4001, int(stop / 30.0) + 1)
+
+
+def emit_kb(drug: str, spec: dict, s: System, mroot: Path, mo_src: Path, *,
+            fmu: bool = True, dry_run: bool = False) -> dict:
+    """Write the exemplar's formats into the KB, where every other model's are (pk.bundle
+    packages them and writes each README beside them):
+
+        models/curated/{id}.mo, run_{id}.py         the authored model, verbatim, + OMPython runner
+        models/fmu/{id}.fmu, run_{id}.py            the authored model compiled (needs OpenModelica)
+        models/sbml/{id}.sbml, run_{id}.py          libroadrunner
+        models/cellml/{id}.cellml, run_{id}.py      libCellML + SciPy, from the file
+        models/matlab/ode/{id}_params.m, {id}_rhs.m, run_{id}.m
+        models/matlab/simbiology/{id}_params.m, run_{id}.m
+
+    Returns {path: 'written'|'unchanged'|'would write'}."""
+    mid, stop = s.name, float(spec["simulation"]["stop_time"])
+    obs = [c for c, _ in s.observables]
+    out = {}
+
+    def put(rel: str, text):
+        f = mroot / rel
+        out[f] = _write(f, text, dry_run=dry_run)
+
+    put(f"curated/{mid}.mo", mo_src.read_bytes())
+    put(f"curated/run_{mid}.py", _MODELICA_RUNNER.format(
+        name=mid, cls=spec["modelica_class"], stop=stop, vars=[f"{c}.C" for c in obs], lib=""))
+    put(f"sbml/{mid}.sbml", emit_sbml(s))
+    put(f"sbml/run_{mid}.py", _SBML_RUNNER.format(name=mid, observed=obs, stop=stop,
+                                                  npts=_npts(stop)))
+    put(f"cellml/{mid}.cellml", emit_cellml(s))
+    put(f"cellml/run_{mid}.py", _CELLML_RUNNER.format(name=mid, observed=obs, stop=stop,
+                                                      npts=_npts(stop)))
+    put(f"matlab/ode/{mid}_params.m", emit_matlab_params(s))
+    put(f"matlab/ode/{mid}_rhs.m", emit_matlab_rhs(s))
+    put(f"matlab/ode/run_{mid}.m", emit_matlab_driver(s, stop))
+    put(f"matlab/simbiology/{mid}_params.m", emit_matlab_params(s))
+    put(f"matlab/simbiology/run_{mid}.m", emit_simbio(s, stop))
+    if fmu and not dry_run:
+        # the FMI download is the authored model compiled: built from the .mo, it cannot
+        # drift from it. Skipped (with a message) without OpenModelica; the FMI archive then
+        # falls back to the template payload (fmu_params/) and its driver.
+        import tempfile
+        try:
+            from pharmacolib.export.fmu import (DEFAULT_RECORD_EVERY, DEFAULT_STEP, DRIVER,
+                                                build_fmu)
+            with tempfile.TemporaryDirectory() as td:
+                built = build_fmu(mroot / "curated" / f"{mid}.mo", spec["modelica_class"], Path(td))
+                if built:
+                    put(f"fmu/{mid}.fmu", built.read_bytes())
+                    ref = {f"{k}": v["value"] for k, v in
+                           ((spec.get("verification") or {}).get("peaks") or {}).items()}
+                    # the authored dose is a 1 s pulse: a step overshoots it by one step, so
+                    # DEFAULT_STEP (0.02 s) puts every peak 2.0 % high, the edge of the formats'
+                    # 2 % agreement; 0.005 s is 0.5 % (a 24 h run in about a minute)
+                    step = min(DEFAULT_STEP, CURATED_FMU_STEP)
+                    put(f"fmu/run_{mid}.py", DRIVER.format(
+                        name=mid, obs=[f"{c}.C" for c in obs], ref=ref, stop=stop,
+                        hours=stop / 3600.0, step=step,
+                        every=max(1, round(DEFAULT_RECORD_EVERY * DEFAULT_STEP / step))))
+                else:
+                    print(f"[curated] {mid}: FMU not built")
+        except Exception as e:
+            print(f"[curated] {mid}: FMU export skipped ({type(e).__name__}: {e})")
+    return out
+
+
+def _with_pk3m(s: System, overrides: dict) -> System:
+    """A copy of *s* with PK_3M_3C parameter overrides applied to its flows (pk3m_parameters,
+    inverted): CL1 = elimination from hepatic, q1_m{i}1 = formation into metabolite i,
+    CLm{i} = elimination of metabolite i. A PGx payload (engineer_pgx) names the parameters a
+    phenotype changes in the template's terms; the curated emitters need the flows."""
+    import copy
+    v = copy.deepcopy(s)
+    parent = v.comps[0][2]
+    first_comp, seen = {}, []
+    for cid, _, m in v.comps:
+        if m != parent and m not in seen:
+            seen.append(m)
+            first_comp[len(seen)] = cid
+    for k, val in overrides.items():
+        if k == "CL1":
+            v.elim = [(a, val if a == "hepatic" else cl, sym) for a, cl, sym in v.elim]
+            continue
+        mt = re.fullmatch(r"q1_m(\d)1", k)
+        if mt and int(mt[1]) in first_comp:
+            to = first_comp[int(mt[1])]
+            v.one_way = [(a, b, val if (a == "hepatic" and b == to) else cl, sym)
+                         for a, b, cl, sym in v.one_way]
+            continue
+        mt = re.fullmatch(r"CLm(\d)", k)
+        if mt and int(mt[1]) in first_comp:
+            to = first_comp[int(mt[1])]
+            v.elim = [(a, val if a == to else cl, sym) for a, cl, sym in v.elim]
+            continue
+        raise ValueError(f"PGx override {k} has no flow in the curated structure")
+    got = pk3m_parameters(v)
+    if got is None:
+        raise ValueError("a PGx variant lost the PK_3M_3C shape")
+    for k, val in overrides.items():
+        if not math.isclose(got[k], val, rel_tol=1e-12):
+            raise ValueError(f"PGx override {k} was not applied")
+    return v
+
+
+def _pgx_python_runner(text: str, gene: str, name: str, fmt: str) -> str:
+    """A curated Python runner that takes the phenotype as its argument (python run_X.py 2):
+    the `metabolizer` value in the file is set before it is loaded, and the outputs are named
+    {id}_{Phenotype}.csv/.png — as export.pgx_formats does for an extracted model."""
+    from pharmacolib.export import pgx_formats as PF
+    if fmt == "sbml":
+        load = 'xml = open(BASE + ".sbml").read()\n'
+        pat = r'(<parameter\b[^>]*\bid="metabolizer"[^>]*\bvalue=")[^"]*'
+        sub = (load + "xml = re.sub(r'" + pat + "', r\"\\g<1>%d\" % METABOLIZER, xml)\n"
+               'BASE += "_" + PHENOTYPES[METABOLIZER - 1]\n')
+    else:
+        load = 'model = lc.Parser().parseModel(open(BASE + ".cellml").read())\n'
+        pat = r'(<variable name="metabolizer" units="dimensionless" initial_value=")[^"]*'
+        sub = ("_text = re.sub(r'" + pat + "', r\"\\g<1>%d\" % METABOLIZER, "
+               'open(BASE + ".cellml").read())\n'
+               "model = lc.Parser().parseModel(_text)\n"
+               'BASE += "_" + PHENOTYPES[METABOLIZER - 1]\n')
+    if load not in text or "\nimport " not in text:
+        raise PF.MergeError(f"{fmt} runner has an unexpected shape")
+    text = text.replace(load, sub, 1)
+    i = text.index("\nimport ") + 1
+    return text[:i] + PF._py_header(gene, name) + text[i:]
+
+
+def emit_pgx_kb(drug: str, s: System, spec: dict, mroot: Path, *, dry_run: bool = False) -> dict:
+    """SBML, CellML and MATLAB of each curated PGx scenario ({id}_PGx_{gene}, whose payload
+    engineer_pgx.write_curated_pgx_payload wrote): every phenotype is rendered by the curated
+    emitters and the renderings are merged into one model with `metabolizer` as a parameter
+    (export.pgx_formats.merge_*, as for an extracted model). SimBiology is not written: its
+    script carries the values in reactions, not in a parameter function. Returns
+    {pgx id: {format: 'written'|'unchanged'|'would write'|'refused: …'}}."""
+    import json
+    from pharmacolib.export import pgx_formats as PF
+    mid, stop = s.name, float(spec["simulation"]["stop_time"])
+    obs = [c for c, _ in s.observables]
+    result = {}
+    for jf in sorted((mroot / "fmu_params").glob(f"{mid}_PGx_*_params.json")):
+        try:
+            payload = json.loads(jf.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        block = payload.get("pgx") or {}
+        if block.get("baseline_model") != mid or block.get("baseline_status") != "curated":
+            continue
+        name = payload["model_id"]
+        gene = block.get("gene") or name.rpartition("_PGx_")[2]
+        res = result[name] = {}
+        try:
+            variants = {ph: _with_pk3m(s, ov) for ph, ov in (block.get("phenotypes") or {}).items()}
+        except ValueError as e:
+            res["all"] = f"refused: {e}"
+            continue
+        if PF.REFERENCE not in variants or len(variants) < 2:
+            res["all"] = "refused: no reference phenotype or no variant"
+            continue
+        texts = {
+            "sbml": lambda: PF.merge_sbml({ph: emit_sbml(v) for ph, v in variants.items()},
+                                          name, gene),
+            "cellml": lambda: PF.merge_cellml({ph: emit_cellml(v) for ph, v in variants.items()},
+                                              name, mid, gene),
+            "matlab": lambda: PF.merge_matlab({ph: emit_matlab_params(v)
+                                               for ph, v in variants.items()}, name, mid, gene),
+        }
+        for key, merge in texts.items():
+            try:
+                merged = merge()
+                if key == "sbml":
+                    run = _pgx_python_runner(_SBML_RUNNER.format(
+                        name=name, observed=obs, stop=stop, npts=_npts(stop)), gene, name, "sbml")
+                    files = {mroot / "sbml" / f"{name}.sbml": merged,
+                             mroot / "sbml" / f"run_{name}.py": run}
+                elif key == "cellml":
+                    run = _pgx_python_runner(_CELLML_RUNNER.format(
+                        name=name, observed=obs, stop=stop, npts=_npts(stop)), gene, name, "cellml")
+                    files = {mroot / "cellml" / f"{name}.cellml": merged,
+                             mroot / "cellml" / f"run_{name}.py": run}
+                else:
+                    d = mroot / "matlab" / "ode"
+                    files = {d / f"{name}_params.m": merged,
+                             d / f"{name}_rhs.m": emit_matlab_rhs(s).replace(f"{mid}_rhs", f"{name}_rhs"),
+                             d / f"run_{name}.m": PF.runner_matlab(emit_matlab_driver(s, stop),
+                                                                   mid, name, gene)}
+            except PF.MergeError as e:
+                res[key] = f"refused: {e}"
+                continue
+            acts = [_write(f, t, dry_run=dry_run) for f, t in files.items()]
+            res[key] = ("written" if "written" in acts else
+                        "would write" if "would write" in acts else "unchanged")
+    return result
+
+
+def kb_spec(drug: str, model_id: str) -> dict | None:
+    """The exemplar's spec as the KB holds it (papers/_curatedv2.yaml, written by promote):
+    enough to rebuild its System and its README without the truth tree."""
+    d = paths.find_drug_dir(f"drug_{drug}") or paths.find_drug_dir(drug)
+    f = d / "papers" / CURATED_CACHE if d else None
+    if f is None or not f.is_file():
+        return None
+    for rec in (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).values():
+        if isinstance(rec, dict) and rec.get("model_id") == model_id:
+            prov = rec.get("provenance") or {}
+            spec = {**{k: prov.get(k) for k in ("model_file", "curated_by", "curated_at",
+                                                 "source_checked", "reason")}, **rec}
+            if all(spec.get(k) for k in ("structure", "dosing", "absorption", "simulation")):
+                return spec
+            return None
+    return None
+
+
+def build_bundles(drug: str, *, docs_dir: Path | None = None, record: str | None = None,
+                  dry_run: bool = False, fmu: bool = True) -> dict:
+    """Emit every curated exemplar of *drug* (and its PGx scenarios) into the KB, then package
+    them with pk.bundle like every other model: the archives go to the record's directory
+    under docs/, each README also beside the files in the KB. Returns {record_key: {...}}."""
+    from pharmacolib.pk import bundle as B
     docs_dir = Path(docs_dir) if docs_dir else paths.docs_dir()
-    tdir = truth_root() / "drugs" / f"drug_{paths._slug(drug) if hasattr(paths, '_slug') else drug}"
-    if not tdir.is_dir():
-        tdir = truth_root() / "drugs" / f"drug_{drug}"
+    tdir = truth_root() / "drugs" / f"drug_{drug}"
     cfile = tdir / "papers" / CURATED_FILE
     if not cfile.is_file():
         print(f"[curated] no {CURATED_FILE} for {drug!r} (looked in {cfile})")
         return {}
+    kb_dir = paths.find_drug_dir(f"drug_{drug}") or paths.find_drug_dir(drug)
+    if kb_dir is None:
+        print(f"[curated] {drug!r} not in the knowledge base")
+        return {}
+    mroot = kb_dir / "models"
     specs = yaml.safe_load(cfile.read_text(encoding="utf-8")) or {}
     out = {}
     for key, spec in specs.items():
@@ -707,107 +1018,29 @@ def build_bundles(drug: str, *, docs_dir: Path | None = None, staging: Path | No
             continue
         model_id = spec["model_id"]
         s = build_system(spec, model_id)
-        # the docs' in-browser simulator runs shared WebAssembly templates; a curated system of
-        # the PK_3M_3C shape gets that template's parameter set (else no simulator tab)
+        mo_src = tdir / "models" / "curated" / spec["model_file"]
+        if not mo_src.is_file():
+            print(f"[curated] {key}: authored model missing ({mo_src})")
+            continue
+        files = emit_kb(drug, spec, s, mroot, mo_src, fmu=fmu, dry_run=dry_run)
+        # the docs' in-browser simulator runs the shared PK_3M_3C template; the payload also
+        # seeds the curated PGx scenarios (engineer_pgx.write_curated_scenarios)
         if not dry_run:
             try:
                 write_sim_payload(drug, spec, model_id, s)
             except Exception as e:
                 print(f"[curated] {model_id}: web-simulator payload skipped ({type(e).__name__}: {e})")
-        mo_src = tdir / "models" / "curated" / spec["model_file"]
-        if not mo_src.is_file():
-            print(f"[curated] {key}: authored model missing ({mo_src})")
-            continue
-        stop = float(spec["simulation"]["stop_time"])
-        obs_vars = [f"{c}.C" for c, _ in s.observables]
-
-        work = Path(staging) if staging else Path(
-            io.BytesIO() and (docs_dir / ".curated_staging"))
-        work = work / model_id
-        if work.exists():
-            shutil.rmtree(work)
-        (work).mkdir(parents=True, exist_ok=True)
-
-        made: dict = {}
-        # 1. Modelica — the authored file, verbatim, plus a runner
-        d = work / "modelica"; d.mkdir()
-        shutil.copy2(mo_src, d / f"{model_id}.mo")
-        (d / f"run_{model_id}.py").write_text(_MODELICA_RUNNER.format(
-            name=model_id, cls=spec["modelica_class"], stop=stop, vars=obs_vars,
-            lib=""), encoding="utf-8")                  # the runner reads PHARMACOLIBRARY_MO
-        made["modelica"] = sorted(d.iterdir())
-        # 2. FMI — the same authored model, compiled to an FMU. Built from the .mo, so it
-        # cannot drift from it; skipped (with a message) when OpenModelica is unavailable,
-        # since every other format must still be produced.
-        try:
-            from pharmacolib.export.fmu import (DEFAULT_RECORD_EVERY, DEFAULT_STEP,
-                                                         DRIVER, build_fmu)
-            d = work / "fmi"; d.mkdir()
-            fmu = build_fmu(mo_src, spec["modelica_class"], d)
-            if fmu:
-                if fmu.name != f"{model_id}.fmu":
-                    fmu = fmu.rename(d / f"{model_id}.fmu")
-                ref = {k: v["value"] for k, v in
-                       ((spec.get("verification") or {}).get("peaks") or {}).items()}
-                (d / f"run_{model_id}.py").write_text(DRIVER.format(
-                    name=model_id, obs=obs_vars, ref=ref, stop=stop, hours=stop / 3600.0,
-                    step=DEFAULT_STEP, every=DEFAULT_RECORD_EVERY), encoding="utf-8")
-                # OMC leaves its build products in the output directory (.log, .makefile,
-                # _info.json, index.html, .libs). Ship only the artifact and its driver —
-                # 1.5 MB of compiler leavings help nobody debug an FMU they did not build.
-                keep = {fmu.name, f"run_{model_id}.py"}
-                for junk in [f for f in d.iterdir() if f.name not in keep]:
-                    junk.unlink() if junk.is_file() else shutil.rmtree(junk, ignore_errors=True)
-                made["fmi"] = sorted(d.iterdir())
-            else:
-                shutil.rmtree(d, ignore_errors=True)
-        except Exception as e:
-            print(f"[curated] {key}: FMU export skipped ({type(e).__name__}: {e})")
-            shutil.rmtree(work / "fmi", ignore_errors=True)
-        # 3. SBML
-        d = work / "sbml"; d.mkdir()
-        (d / f"{model_id}.sbml").write_text(emit_sbml(s), encoding="utf-8")
-        (d / f"run_{model_id}.py").write_text(_SBML_RUNNER.format(
-            name=model_id, stop=stop,
-            sel=[f"[A_{c}]" if False else f"A_{c}" for c, _ in s.observables]), encoding="utf-8")
-        made["sbml"] = sorted(d.iterdir())
-        # 4. CellML
-        d = work / "cellml"; d.mkdir()
-        (d / f"{model_id}.cellml").write_text(emit_cellml(s), encoding="utf-8")
-        ids = s.ids
-        (d / f"run_{model_id}.py").write_text(_CELLML_RUNNER.format(
-            name=model_id, stop=stop, V=[v for _, v, _ in s.comps], names=ids,
-            dose=s.F * s.dose_kg, ka=s.ka, tlag=s.tlag_s, dose_idx=ids.index(s.dose_comp),
-            two_way=[(ids.index(i), ids.index(j), cl) for i, j, cl, _ in s.two_way],
-            one_way=[(ids.index(i), ids.index(j), cl) for i, j, cl, _ in s.one_way],
-            elim=[(ids.index(i), cl) for i, cl, _ in s.elim],
-            observed=[c for c, _ in s.observables]), encoding="utf-8")
-        made["cellml"] = sorted(d.iterdir())
-        # 5. MATLAB (plain)
-        d = work / "matlab"; d.mkdir()
-        (d / f"{model_id}_params.m").write_text(emit_matlab_params(s), encoding="utf-8")
-        (d / f"{model_id}_rhs.m").write_text(emit_matlab_rhs(s), encoding="utf-8")
-        (d / f"run_{model_id}.m").write_text(emit_matlab_driver(s, stop), encoding="utf-8")
-        made["matlab"] = sorted(d.iterdir())
-        # 6. MATLAB (SimBiology)
-        d = work / "matlab_simbio"; d.mkdir()
-        (d / f"{model_id}_params.m").write_text(emit_matlab_params(s), encoding="utf-8")
-        (d / f"run_{model_id}.m").write_text(emit_simbio(s, stop), encoding="utf-8")
-        made["matlab_simbio"] = sorted(d.iterdir())
-
-        dest_dir = docs_dir / "drugs" / f"drug_{drug}" / model_id
-        paths_out = {}
-        for fmt, files in made.items():
-            data = _zip_bytes(files, {"README.md": readme(fmt, s, spec, drug, files)})
-            dest = dest_dir / f"{model_id}_{fmt}.zip"
-            if dry_run:
-                print(f"  would write {dest} ({len(data)/1024:.1f} kB, {len(files)+1} files)")
-            else:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(data)
-                print(f"  wrote {dest} ({len(data)/1024:.1f} kB, {len(files)+1} files)")
-            paths_out[fmt] = dest
-        out[key] = paths_out
+        pgx = emit_pgx_kb(drug, s, spec, mroot, dry_run=dry_run)
+        for name, res in pgx.items():
+            print(f"[curated] {name}: " + ", ".join(f"{k} {v}" for k, v in res.items()))
+        bundles = {}
+        for mid in [model_id, *pgx]:
+            bundles[mid] = B.bundle_record(drug, mid, docs_dir=docs_dir, dry_run=dry_run)
+            for _fmt, (act, path) in sorted(bundles[mid].items()):
+                print(f"  {act:11s} {path}")
+        n = sum(1 for a in files.values() if a != "unchanged")
+        print(f"[curated] {model_id}: {len(files)} KB file(s), {n} changed")
+        out[key] = {"files": files, "pgx": pgx, "bundles": bundles}
     return out
 
 
@@ -817,17 +1050,17 @@ def main() -> int:
     ap.add_argument("--drug", required=True)
     ap.add_argument("--record", help="one record key (default: every exemplar of the drug)")
     ap.add_argument("--docs-dir", help="site root (default: paths.docs_dir())")
-    ap.add_argument("--staging", help="where to assemble the files (default: under docs)")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--no-fmu", action="store_true",
+                    help="do not compile the authored model to an FMU (needs OpenModelica)")
     ap.add_argument("--no-promote", action="store_true",
                     help="do not write _curatedv2.yaml into the knowledge base")
     args = ap.parse_args()
     if not args.no_promote:
         promote(args.drug, dry_run=args.dry_run)
     res = build_bundles(args.drug, docs_dir=Path(args.docs_dir) if args.docs_dir else None,
-                        staging=Path(args.staging) if args.staging else None,
-                        record=args.record, dry_run=args.dry_run)
-    print(f"\n{len(res)} exemplar(s), {sum(len(v) for v in res.values())} bundle(s)")
+                        record=args.record, dry_run=args.dry_run, fmu=not args.no_fmu)
+    print(f"\n{len(res)} exemplar(s)")
     return 0
 
 
@@ -876,6 +1109,11 @@ def promote(drug: str, *, kb_dir: Path | None = None, dry_run: bool = False) -> 
             "modelica_class": spec.get("modelica_class"),
             "observables": spec.get("observables"),
             "structure": spec.get("structure"),
+            # the rest of the spec, so the KB alone rebuilds the system, its formats and their
+            # READMEs (kb_spec; pk.bundle) — the truth tree is not shipped
+            "dosing": spec.get("dosing"),
+            "absorption": spec.get("absorption"),
+            "simulation": spec.get("simulation"),
             "provenance": {"source": "curated-exemplar", "model_file": spec.get("model_file"),
                            "curated_by": spec.get("curated_by"),
                            "curated_at": str(spec.get("curated_at") or ""),

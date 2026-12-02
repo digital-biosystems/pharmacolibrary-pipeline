@@ -29,7 +29,11 @@ def test_the_overlay_root_does_not_move_the_regression_kb(monkeypatch, tmp_path)
 def test_only_truth_and_its_registry_are_under_the_truth_root():
     assert paths.TRUTH_ROOT == paths.REPO_ROOT / "data" / "truth"
     files = [p for p in paths.TRUTH_ROOT.rglob("*") if p.is_file()]
-    assert files and all(p.name.startswith("_truth_") or p.name == "curated.yaml" for p in files)
+    # authored truth only: the truth records, and a hand-authored exemplar's spec and model
+    # (export.curated), which are sources too and were lost once for being untracked
+    assert files and all(p.name.startswith("_truth_") or p.name in ("curated.yaml", "_curated_models.yaml")
+                         or (p.suffix == ".mo" and p.parent.name == "curated"
+                             and p.parent.parent.name == "models") for p in files)
 
 
 def test_public_tree_check_rejects_paper_content_under_test():

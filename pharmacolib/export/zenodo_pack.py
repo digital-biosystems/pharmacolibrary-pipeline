@@ -811,7 +811,8 @@ def _contents(v: str, s: dict, drugs: list[str]) -> list[str]:
                 + "(files by format: " + ", ".join(f"{k} {v:,}" for k, v in c["models_by_format"].items())
                 + "; every model comes with a script that simulates it, Python for Modelica, SBML, CellML "
                 "and FMU, MATLAB for MATLAB, where a MATLAB model is its parameter file and the .m count "
-                "also holds the run scripts and the shared solver scripts).")
+                "also holds the run scripts and the shared solver scripts; each model's {id}.README.md "
+                "beside it says what its files are and how to run it).")
         nb = s.get("numbers")
         if nb:
             out.append(
@@ -949,7 +950,9 @@ def write_docs(out: Path, args, info: dict, rows: list[dict], rep: dict | None, 
               "`papers/pubmed_results.yaml` and the paper-selection decisions, the bibliographic metadata "
               "of each paper, the stage files of the extraction pipeline (located tables, transcribed and "
               "interpreted parameters, validation, cross-checks, reviewer verdicts, PD and PGx records), "
-              "`models/` (generated Modelica, SBML, CellML, MATLAB and FMU models, each with a script that runs it) and `sim/` (simulations).",
+              "`models/` (generated Modelica, SBML, CellML, MATLAB and FMU models, each with a script that runs it "
+              "and a `{id}.README.md` that explains both, the README.md of the model's download on the "
+              "website) and `sim/` (simulations).",
               "* Text of closed papers is removed: for a paper whose file is not under a licence that "
               "permits redistribution, the values and verdicts are kept but the words copied from the "
               "paper (quotes, evidence sentences, table hints, abstracts, any string over 11 words) are cut.",

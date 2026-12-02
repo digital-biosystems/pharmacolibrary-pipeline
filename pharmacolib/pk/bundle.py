@@ -15,11 +15,15 @@ format as a self-contained zip and writes it where the record's page looks for i
         Tolvaptan_Lanke2019_reference_modelica.zip …
 
 Each archive holds the model source, its run script, and a generated README explaining both.
+The same README is kept in the KB beside the files it describes, as {id}.README.md in the
+format's directory (models/sbml/Tolvaptan_Lanke2019_reference.README.md); in the archive it is
+README.md. Both come from one string in bundle_record, so they cannot disagree.
 Nothing registers a bundle anywhere: docs/build.py globs the directory, so writing the file
 publishes it (see docs/MODEL_BUNDLES.md).
 
     python -m pharmacolib.pk.bundle --drug tolvaptan
     python -m pharmacolib.pk.bundle --source ddd --dry-run
+    python -m pharmacolib.pk.bundle --source all --kb-readmes-only     # KB READMEs, no zips
 
 Runs by itself, so bundles can be rebuilt from KB files already on disk without re-running the
 engineer — which for Modelica means OpenModelica and an LLM call per record.
@@ -75,7 +79,9 @@ FORMATS = (
            "python run_{id}.py    # needs the shared template FMU beside it — second link "
            "on this record's page, or --fmu PATH"),
     Format("matlab", "MATLAB (pure)", ("matlab", "ode"), "{id}_params.m",
-           ("run_{id}.m",),
+           # {id}_rhs.m: a model with its own right-hand side (a curated exemplar, its PGx
+           # scenario) instead of the shared solver files
+           ("run_{id}.m", "{id}_rhs.m"),
            "MATLAB (no toolbox required — plain ode15s).",
            "run_{id}        % in MATLAB, from this directory",
            shared=("pk_rhs.m", "simulate_pk.m", "network_rhs.m", "simulate_network.m")),
@@ -122,6 +128,10 @@ MODELICA_VIEWS = (
     # pk.engineer_pgx: {pk_id}_PGx_{gene}.mo extends the PK model with the phenotype as a
     # parameter; the archive carries the PK model it extends (pgx_base below)
     (("modelica", "pgx"), "{id}.mo", ()),
+    # export.curated: a hand-authored exemplar, verbatim, with its OMPython runner. Its other
+    # formats sit in the shared directories under its own id (curated_ids keeps them from
+    # every prune), so one packager and one README writer serve every model.
+    (("curated",),        "{id}.mo", ("run_{id}.py",)),
 )
 
 
@@ -131,10 +141,12 @@ def pgx_base(model_id: str) -> str | None:
     return base if sep and base else None
 
 
-def format_views(fmt: Format):
-    """(subdir, source, extras) pairs to look for — more than one for FMI and Modelica."""
+def format_views(fmt: Format, *, curated: bool = False):
+    """(subdir, source, extras) pairs to look for — more than one for FMI and Modelica. A
+    curated exemplar's FMI download is its authored model compiled (models/fmu/) when that was
+    built, before the template payload the web simulator reads."""
     if fmt.key == "fmi":
-        return FMI_VIEWS
+        return FMI_VIEWS[::-1] if curated else FMI_VIEWS
     if fmt.key == "modelica":
         return MODELICA_VIEWS
     return ((fmt.subdir, fmt.source, fmt.extras),)
@@ -234,6 +246,12 @@ def _readme(drug: str, model_id: str, fmt: Format, files: list, mroot: Path) -> 
     base = pgx_base(model_id)
     if base and (mroot / "modelica" / "pgx" / f"{model_id}.mo").is_file():
         return _readme_pgx(drug, model_id, base, fmt, files, mroot)
+    if (mroot / "curated" / f"{model_id}.mo").is_file():
+        # a hand-authored exemplar: its README says so, from the spec the KB holds
+        from pharmacolib.export import curated as C
+        spec = C.kb_spec(drug, model_id)
+        if spec is not None:
+            return C.readme(fmt.key, C.build_system(spec, model_id), spec, drug, files)
     dev = {}
     for devf in (mroot / "modelica" / f"{model_id}.deviation.json",
                  mroot / "modelica" / "pd" / f"{model_id}.deviation.json",
@@ -352,30 +370,29 @@ def _zip_bytes(files: list, readme: str) -> bytes:
     return buf.getvalue()
 
 
-def bundle_record(drug: str, model_id: str, *, docs_dir: Path,
-                  dry_run: bool = False) -> dict:
-    """Package every format that has a model file for *model_id*. Returns
-    {format_key: ('written'|'unchanged'|'would write', path)}."""
-    mroot = models_root(drug)
-    if mroot is None or not mroot.is_dir():
-        return {}
+# The archive's README.md is also kept in the knowledge base, beside the files it describes:
+# {id}.README.md in the format's directory (models/sbml/Tolvaptan_Lanke2019_base.README.md),
+# named for the model like its {id}.deviation.json, so the engineer's prune (a file whose stem
+# is no current model id goes) and the research dataset (which ships models/ as it is) treat it
+# like every other per-record file. bundle_record writes both from one string, so the KB copy
+# and the download cannot disagree; in the archive it keeps the name README.md.
+KB_README = "{id}.README.md"
+_KB_README_SUFFIX = KB_README.format(id="")
 
-    out = {}
-    if not dry_run:
-        # The FMI archive packages the payload: one written from an older .mo would ship the
-        # old values beside the new model (export.fmu.payload_is_stale).
-        from pharmacolib.export.fmu import payload_is_stale, write_param_payload
-        if payload_is_stale(mroot.parent, model_id):
-            write_param_payload(mroot.parent, model_id)
-            print(f"[bundle] {model_id}: payload rewritten from its current .mo")
+
+def _record_formats(drug: str, model_id: str, mroot: Path):
+    """(fmt, fdir, files) for every format: fdir is the directory holding the format's model
+    file and files what its archive packages, or (fmt, None, None) when *model_id* has no
+    model file in that format."""
     base = pgx_base(model_id) if (mroot / "modelica" / "pgx" / f"{model_id}.mo").is_file() else None
     # Curated PGx scenarios have their own payload; legacy inherited models share the PK one.
     pgx_payload = model_id if base and (mroot / "fmu_params" / f"{model_id}_params.json").is_file() else base
+    curated = (mroot / "curated" / f"{model_id}.mo").is_file()
     for fmt in FORMATS:
         # SBML, CellML and MATLAB of a PGx model (export.pgx_formats) carry the phenotype as a
         # parameter of their own; a format it could not write (SimBiology for a parent–
-        # metabolite network) has no source and falls to the stale-archive branch below
-        for subdir, source, extras in format_views(fmt):
+        # metabolite network) has no source and is reported as absent
+        for subdir, source, extras in format_views(fmt, curated=curated):
             fdir = mroot.joinpath(*subdir)
             # a PGx model's FMI download is the PK model's payload — it carries the
             # per-phenotype parameter sets (payload['pgx']) the simulator and driver read
@@ -383,14 +400,7 @@ def bundle_record(drug: str, model_id: str, *, docs_dir: Path,
             if src.is_file():
                 break
         else:
-            # this format is not emitted for this record (any more): an archive left from an
-            # earlier build would offer a model the record no longer has — a PK_3M model's
-            # SimBiology archive was the parent-only model of the build before (export.network)
-            stale = bundle_dir(drug, model_id, docs_dir) / f"{model_id}_{fmt.key}.zip"
-            if stale.is_file():
-                if not dry_run:
-                    stale.unlink()
-                out[fmt.key] = ("would remove" if dry_run else "removed", stale)
+            yield fmt, None, None
             continue
         shared = fmt.shared
         if fmt.key == "matlab":
@@ -399,6 +409,11 @@ def bundle_record(drug: str, model_id: str, *, docs_dir: Path,
             net = "p.kind  = 'network'" in src.read_text(encoding="utf-8", errors="replace")
             shared = tuple(sh for sh in shared if ("network" in sh) == net)
         rid = pgx_payload if (base and fmt.key == "fmi") else model_id
+        if shared and (fdir / f"{rid}_rhs.m").is_file():
+            # a model with its own right-hand side (a curated exemplar, its PGx scenario) calls
+            # none of the shared solver files. (A PD sweep's MATLAB script calls none either,
+            # but its archives still carry them: changing that rewrites 781 archives.)
+            shared = ()
         files = ([src] + [fdir / e.format(id=rid) for e in extras]
                  + [fdir / sh for sh in shared])
         if base and fmt.key == "modelica":
@@ -424,8 +439,65 @@ def bundle_record(drug: str, model_id: str, *, docs_dir: Path,
                             files.append(pk_source)
                 except (OSError, ValueError):
                     pass
+        yield fmt, fdir, files
 
-        data = _zip_bytes(files, _readme(drug, model_id, fmt, files, mroot))
+
+def write_kb_readme(fdir: Path, model_id: str, text: str, *, dry_run: bool = False) -> str:
+    """Write the archive's README into the KB as fdir/{id}.README.md. Returns
+    'written' | 'unchanged' | 'would write'."""
+    dest = fdir / KB_README.format(id=model_id)
+    if dest.is_file() and dest.read_text(encoding="utf-8") == text:
+        return "unchanged"
+    if dry_run:
+        return "would write"
+    dest.write_text(text, encoding="utf-8")
+    return "written"
+
+
+def _remove_kb_readmes(mroot: Path, fmt: Format, model_id: str, *, dry_run: bool) -> list:
+    """Delete {id}.README.md from every directory of a format the model is no longer in."""
+    gone = []
+    for subdir, _source, _extras in format_views(fmt, curated=False):
+        f = mroot.joinpath(*subdir) / KB_README.format(id=model_id)
+        if f.is_file():
+            gone.append(f)
+            if not dry_run:
+                f.unlink()
+    return gone
+
+
+def bundle_record(drug: str, model_id: str, *, docs_dir: Path,
+                  dry_run: bool = False) -> dict:
+    """Package every format that has a model file for *model_id*, and keep each archive's
+    README in the KB beside the model (KB_README). Returns
+    {format_key: ('written'|'unchanged'|'would write', path)}."""
+    mroot = models_root(drug)
+    if mroot is None or not mroot.is_dir():
+        return {}
+
+    out = {}
+    if not dry_run:
+        # The FMI archive packages the payload: one written from an older .mo would ship the
+        # old values beside the new model (export.fmu.payload_is_stale).
+        from pharmacolib.export.fmu import payload_is_stale, write_param_payload
+        if payload_is_stale(mroot.parent, model_id):
+            write_param_payload(mroot.parent, model_id)
+            print(f"[bundle] {model_id}: payload rewritten from its current .mo")
+    for fmt, fdir, files in _record_formats(drug, model_id, mroot):
+        if fdir is None:
+            # this format is not emitted for this record (any more): an archive left from an
+            # earlier build would offer a model the record no longer has — a PK_3M model's
+            # SimBiology archive was the parent-only model of the build before (export.network)
+            _remove_kb_readmes(mroot, fmt, model_id, dry_run=dry_run)
+            stale = bundle_dir(drug, model_id, docs_dir) / f"{model_id}_{fmt.key}.zip"
+            if stale.is_file():
+                if not dry_run:
+                    stale.unlink()
+                out[fmt.key] = ("would remove" if dry_run else "removed", stale)
+            continue
+        readme = _readme(drug, model_id, fmt, files, mroot)
+        write_kb_readme(fdir, model_id, readme, dry_run=dry_run)
+        data = _zip_bytes(files, readme)
         dest = bundle_dir(drug, model_id, docs_dir) / f"{model_id}_{fmt.key}.zip"
 
         if dest.is_file() and dest.read_bytes() == data:
@@ -438,6 +510,56 @@ def bundle_record(drug: str, model_id: str, *, docs_dir: Path,
         dest.write_bytes(data)
         out[fmt.key] = ("written", dest)
     return out
+
+
+def kb_readmes(drug: str, *, dry_run: bool = False) -> dict:
+    """Write every model's KB_README without packaging anything (the backfill, and a check that
+    the KB copies are current). Returns {'written'|'unchanged'|'would write'|'removed'|
+    'would remove': count}."""
+    mroot = models_root(drug)
+    counts: dict = {}
+    if mroot is None or not mroot.is_dir():
+        return counts
+    for mid in model_ids(drug):
+        for fmt, fdir, files in _record_formats(drug, mid, mroot):
+            if fdir is None:
+                act = "would remove" if dry_run else "removed"
+                for _ in _remove_kb_readmes(mroot, fmt, mid, dry_run=dry_run):
+                    counts[act] = counts.get(act, 0) + 1
+                continue
+            act = write_kb_readme(fdir, mid, _readme(drug, mid, fmt, files, mroot),
+                                  dry_run=dry_run)
+            counts[act] = counts.get(act, 0) + 1
+    for f in prune_kb_readmes(drug, dry_run=dry_run):
+        act = "would remove" if dry_run else "removed"
+        counts[act] = counts.get(act, 0) + 1
+    return counts
+
+
+def prune_kb_readmes(drug: str, *, dry_run: bool = False) -> list:
+    """Delete KB_README files whose model is gone: one is kept only where _record_formats puts
+    it for a current model id (model_ids, or a curated exemplar). Returns the files removed."""
+    mroot = models_root(drug)
+    if mroot is None or not mroot.is_dir():
+        return []
+    expected = set()
+    for mid in model_ids(drug):
+        for _fmt, fdir, _files in _record_formats(drug, mid, mroot):
+            if fdir is not None:
+                expected.add(fdir / KB_README.format(id=mid))
+    curated = set(curated_ids(drug))
+    gone = []
+    dirs = {mroot.joinpath(*sub) for fmt in FORMATS for sub, _s, _e in format_views(fmt)}
+    for fdir in sorted(dirs):
+        if not fdir.is_dir():
+            continue
+        for f in sorted(fdir.glob("*" + _KB_README_SUFFIX)):
+            if f in expected or f.name[:-len(_KB_README_SUFFIX)] in curated:
+                continue
+            gone.append(f)
+            if not dry_run:
+                f.unlink()
+    return gone
 
 
 def curated_ids(drug: str) -> list:
@@ -656,6 +778,12 @@ def bundle_drug(drug: str, *, docs_dir: Path | None = None, dry_run: bool = Fals
         if d is not None:
             drug_about.apply_models(d)
     if prune:
+        # a KB README of a model that is gone (before the export prune, which reads any file
+        # left in a MATLAB directory as a reason to keep its shared solver files)
+        for f in prune_kb_readmes(drug, dry_run=dry_run):
+            if not quiet:
+                print(f"[bundle] {drug}: {'would remove' if dry_run else 'removed'} README of a "
+                      f"model no longer emitted: {f.name}")
         # exports are made from the .mo; one without a .mo is a leftover and must not be packaged
         for f in prune_orphan_exports(drug, dry_run=dry_run):
             if not quiet:
@@ -700,10 +828,24 @@ def main() -> int:
     ap.add_argument("--orphan-exports-only", action="store_true",
                     help="only delete the SBML/CellML/MATLAB/FMU-parameter files that have no "
                          "canonical .mo (and the shared MATLAB files when none is left); no bundling")
+    ap.add_argument("--kb-readmes-only", action="store_true",
+                    help="only write each model's README into the KB ({id}.README.md beside "
+                         "its files) and remove those of models that are gone; no bundling")
     args = ap.parse_args()
 
     docs_dir = Path(args.docs_dir) if args.docs_dir else paths.docs_dir()
     dirs = paths.resolve_source_dirs(args.source, drug=args.drug)
+
+    if args.kb_readmes_only:
+        total: dict = {}
+        for d in dirs:
+            c = kb_readmes(paths.entity_name(d), dry_run=args.dry_run)
+            for k, v in c.items():
+                total[k] = total.get(k, 0) + v
+            if c and args.verbose:
+                print(f"  {paths.entity_name(d)}: {c}")
+        print("KB READMEs: " + (", ".join(f"{k} {v}" for k, v in sorted(total.items())) or "none"))
+        return 0
 
     if args.orphan_exports_only:
         n = drugs = 0

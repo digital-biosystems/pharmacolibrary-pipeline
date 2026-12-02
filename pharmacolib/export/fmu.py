@@ -1361,6 +1361,15 @@ def write_payloads(drug: str, drug_dir: Path) -> dict:
             live.add(mo.stem)
         else:
             st["pd_no_template"] += 1           # extends the partial (turnover I–III, a line)
+    # Payloads this pass does not write but must keep: a hand-authored exemplar's (written by
+    # export.curated, its .mo is in models/curated/) and a PGx model's own payload (a curated
+    # PGx scenario, engineer_pgx.write_curated_pgx_payload). Pruned as stale, clopidogrel lost
+    # Clopidogrel_Jung2024_params.json and with it the web simulator and the PGx scenarios.
+    from pharmacolib import paths
+    from pharmacolib.pk.bundle import curated_ids
+    live |= set(curated_ids(paths.entity_name(drug_dir)))
+    pgx = mdir / "pgx"
+    live |= {mo.stem for mo in pgx.glob("*_PGx_*.mo")} if pgx.is_dir() else set()
     st["stale_removed"] = _prune_stale_payloads(drug_dir, live)
     return st
 
