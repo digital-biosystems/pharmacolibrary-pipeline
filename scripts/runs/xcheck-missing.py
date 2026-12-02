@@ -9,9 +9,13 @@ by record count so the shards are even). One process = one e-INFRA slot (max 4).
 """
 import argparse
 import json
+import sys
 import time
+from pathlib import Path
 
-from pharmacolib.pk import crosscheck as xc
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from pharmacolib.pk import crosscheck as xc  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--todo", required=True)

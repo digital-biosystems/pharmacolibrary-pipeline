@@ -2099,6 +2099,10 @@ def scholar_agent_extract(
                                 drug, interp, primary_model=model or _v2.DEFAULT_PRIMARY_MODEL,
                                 backend=backend, ollama_url=ollama_url, grobid_url=grobid_url)
                             if xres:
+                                # only the review records just read: stamping the whole cache
+                                # gave every fitted record the 'secondary model unavailable'
+                                # stub and erased its cross-check (749 drug popPK records)
+                                interp = {k: v for k, v in interp.items() if k in xres}
                                 _v2._apply_cross_check_reliability(interp, xres)
                                 _v2._stamp_interpret_cache(drug, interp)
                                 print(f"{_ts()} [scholar_agent] {drug!r}: cross-checked "

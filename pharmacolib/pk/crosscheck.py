@@ -145,6 +145,9 @@ def crosscheck_drug(drug: str, *, domains=DOMAINS, backend: str = DEFAULT_BACKEN
                 xres.update(_rp.second_cross_check_review(
                     drug, reviewed, primary_model=primary, secondary_model=sec,
                     backend=backend, ollama_url=ollama_url, grobid_url=grobid_url))
+            # Stamp only the records this pass read: with tier='review' the fitted records
+            # are in interp but not in xres, and the 'unchecked' stub replaced their verdicts.
+            interp = {**fitted, **reviewed}
             v2._apply_cross_check_reliability(interp, xres)
             v2._stamp_interpret_cache(drug, interp)
             done["pk"] = len(interp)

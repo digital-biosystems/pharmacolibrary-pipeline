@@ -224,6 +224,40 @@ def defined_aliases(text: str, names: set[str]) -> set[str]:
 # a metabolite named by its role or index: 'AM', 'Clop-AM', 'AM-H4', 'M1', 'H4'
 _METAB_TOKEN_RE = re.compile(r"^(?:am|active|metabolites?|m\d+|h\d+)$")
 
+# A driver printed as a chemical formula: ammonium chloride's Maddaiah_1994 records were
+# driven by 'NH4Cl', which no name matches; the manifest's Hill formula ('ClH4N') does once
+# both are read as element counts. Two elements at least, so 'Mn' or 'M1' is never one.
+_FORMULA_RE = re.compile(r"^(?:[A-Z][a-z]?\d*){2,}$")
+_ELEMENT_RE = re.compile(r"([A-Z][a-z]?)(\d*)")
+
+
+def _element_counts(formula: str) -> dict[str, int] | None:
+    f = re.sub(r"[\s·.]+", "", str(formula or ""))
+    if not _FORMULA_RE.match(f):
+        return None
+    counts: dict[str, int] = {}
+    for el, n in _ELEMENT_RE.findall(f):
+        counts[el] = counts.get(el, 0) + int(n or 1)
+    return counts
+
+
+def _drug_formula(drug: str) -> dict[str, int] | None:
+    d = paths.find_drug_dir(re.sub(r"[^a-z0-9]+", "_", drug.lower()).strip("_"))
+    m = _load(d / "manifest.yaml") if d is not None else {}
+    return _element_counts(str(m.get("molecular_formula") or ""))
+
+
+def _one_edit(a: str, b: str) -> bool:
+    """a and b differ by one inserted, deleted or substituted letter."""
+    if abs(len(a) - len(b)) > 1 or a == b:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    return a[i + (len(a) == len(b)):] == b[i + 1:]
+
 
 def other_drug_driver(drug: str, driver: dict, names: set[str],
                       aliases: set[str] = frozenset()) -> str | None:
@@ -250,6 +284,15 @@ def other_drug_driver(drug: str, driver: dict, names: set[str],
     if aliases and (c in aliases or any(t in aliases for t in re.split(r"[^a-z0-9\-]+", c) if t)):
         return None
     if any(len(t) >= 4 and any(n.startswith(t) for n in names) for t in toks):
+        return None
+    # a misprint of the drug's name, one letter off: acepromazine's Sedrish_1999 printed
+    # 'acpromazine', infliximab's 'inflximab'. Eight letters at least, so two short names
+    # one letter apart stay two drugs.
+    words = {w for n in names for w in re.split(r"[^a-z0-9]+", n) if len(w) >= 8}
+    if any(len(t) >= 8 and any(_one_edit(t, w) for w in words) for t in toks):
+        return None
+    counts = _element_counts(comp)
+    if counts and counts == _drug_formula(drug):
         return None
     return comp
 
@@ -526,6 +569,28 @@ def _read(drug, stem, text, meta, manifest, *, backend, model, url, slot, raw_ca
     return out
 
 
+_SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+_LEAD_NUMBER = re.compile(
+    r"^\s*([-+]?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?)"
+    r"(?:\s*[x×*·]\s*10\s*\^?\s*\(?\s*([-+−]?\d+)\s*\)?)?")
+
+
+def _lead_number(value) -> str | None:
+    """The number a printed value starts with, in a canonical spelling: '8 x 10^9/M/s',
+    '8 × 10⁹' and '8e9' are one number; '5.9 pg/ml (1.47 x 10^-7 µM)' is 5.9."""
+    s = str(value or "").translate(_SUPERSCRIPT).replace(" ", " ").replace("−", "-")
+    m = _LEAD_NUMBER.match(s)
+    if not m:
+        return None
+    try:
+        x = float(m.group(1).replace(",", "."))
+        if m.group(2):
+            x *= 10.0 ** int(m.group(2).replace("−", "-"))
+    except (ValueError, OverflowError):
+        return None
+    return f"{x:.6g}"
+
+
 def _param_pairs(rec: dict) -> set:
     """(Q-code, value) of a record's parameters, values compared as numbers where they are."""
     out = set()
@@ -533,12 +598,37 @@ def _param_pairs(rec: dict) -> set:
         if not isinstance(p, dict) or not p.get("parameter_id"):
             continue
         v = str(p.get("value") or "").strip()
-        try:
-            v = f"{float(v):.6g}"
-        except ValueError:
-            pass
-        out.add((p["parameter_id"], v))
+        out.add((p["parameter_id"], _lead_number(v) or v))
     return out
+
+
+_NAME_STOP = {"the", "of", "in", "on", "and", "or", "by", "for", "to", "with", "at", "a", "an",
+              "level", "levels", "concentration", "concentrations", "change", "effect", "response"}
+
+
+def _name_tokens(rec: dict, key: str) -> set:
+    """The words a record's response is called by: its name, abbreviation and key tail."""
+    resp = rec.get("response") if isinstance(rec.get("response"), dict) else {}
+    text = " ".join(str(x or "") for x in (resp.get("name"), resp.get("abbrev"),
+                                           rec.get("response_abbrev"),
+                                           key.split("::", 1)[1] if "::" in key else ""))
+    toks = {t for t in re.split(r"[^a-z0-9]+", text.lower().replace("_", " ")) if t}
+    return {t for t in toks if t not in _NAME_STOP and t not in v2pd._JUNK_TEXT
+            and (len(t) >= 3 or any(c.isdigit() for c in t))}
+
+
+def _same_named(a: dict, a_key: str, b: dict, b_key: str) -> float:
+    """How well two records' response names cover each other (0..1): the shared words over the
+    shorter name's words, so 'VEGF' and 'VEGF concentration in vitreous' are 1.0. Two linked
+    biomarkers that differ are 0, whatever the words."""
+    ba = ((a.get("response") or {}) if isinstance(a.get("response"), dict) else {}).get("biomarker_id")
+    bb = ((b.get("response") or {}) if isinstance(b.get("response"), dict) else {}).get("biomarker_id")
+    if ba and bb and ba != bb:
+        return 0.0
+    ta, tb = _name_tokens(a, a_key), _name_tokens(b, b_key)
+    if not ta or not tb:
+        return 0.0
+    return len(ta & tb) / min(len(ta), len(tb))
 
 
 def _pair_by_evidence(key: str, prim: dict, primary: dict, secondary: dict,
@@ -558,8 +648,19 @@ def _pair_by_evidence(key: str, prim: dict, primary: dict, secondary: dict,
     best = max(cands, key=lambda k: len(mine & _param_pairs(cands[k])))
     if mine & _param_pairs(cands[best]):
         return cands[best]
+    # the same response under another abbreviation: 'GP IIb/IIIa RO' and 'Occupancy' both name
+    # 'GP IIb/IIIa receptor occupancy' (abciximab Abernethy_2002). A shared Q-code alone is
+    # NOT enough: two responses of one paper each with an IC50 would be compared, and the
+    # wrong pair reads as a dispute.
+    score = {k: _same_named(prim, key, r, k) for k, r in cands.items()}
+    named = max(score, key=lambda k: score[k])
+    if score[named] >= NAME_PAIR_MIN:
+        return cands[named]
     n_prim = sum(1 for k in primary if k.split("::", 1)[0] == stem)
     return next(iter(cands.values())) if n_prim == 1 and len(cands) == 1 else None
+
+
+NAME_PAIR_MIN = 0.6
 
 
 def _cross_check(primary: dict, secondary: dict, *, sec_label: str, pdir_out: Path) -> dict:

@@ -98,3 +98,24 @@ def test_drugbank_metabolites_count_as_the_drug(monkeypatch):
     monkeypatch.setattr(v3, "_load", lambda p: {"drugbank_id": "DB00675", "synonyms": []}
                         if p.name == "manifest.yaml" else {})
     assert "4-hydroxytamoxifen" in v3._drug_names("tamoxifen")
+
+
+def test_misprinted_name_and_formula_are_the_drug(monkeypatch):
+    # acepromazine Sedrish_1999 printed 'acpromazine'; ammonium chloride Maddaiah_1994's
+    # driver was 'NH4Cl' (manifest Hill formula 'ClH4N'): both were dropped as another drug's
+    f = v3.other_drug_driver
+    monkeypatch.setattr(v3, "_drug_formula", lambda drug: None)
+    assert f("acepromazine", {"driver_compound": "acpromazine", "kind": "conc_no_pk"},
+             {"acepromazine"}) is None
+    assert f("infliximab", {"driver_compound": "inflximab dose number", "kind": "dose_only"},
+             {"infliximab"}) is None
+    # one letter off but short, or two letters off: still another drug
+    assert f("sotalol", {"driver_compound": "satalol", "kind": "conc_no_pk"},
+             {"sotalol"}) == "satalol"
+    assert f("prednisone", {"driver_compound": "prednisolone", "kind": "conc_no_pk"},
+             {"prednisone"}) == "prednisolone"
+    monkeypatch.setattr(v3, "_drug_formula", lambda drug: v3._element_counts("ClH4N"))
+    names = {"ammonium chloride"}
+    assert f("ammonium_chloride", {"driver_compound": "NH4Cl", "kind": "dose_only"}, names) is None
+    assert f("ammonium_chloride", {"driver_compound": "NaCl", "kind": "dose_only"}, names) == "NaCl"
+    assert f("ammonium_chloride", {"driver_compound": "Mn", "kind": "dose_only"}, names) == "Mn"
