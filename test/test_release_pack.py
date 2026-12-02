@@ -131,7 +131,7 @@ def test_counts_and_manifest_only_variants(kb, tmp_path):
 def test_tables_match_the_yaml_and_carry_no_closed_text(kb, tmp_path):
     out, rows, tally, col, args, dirs = _build(kb, tmp_path)
     n = col.write_csv(out)
-    col.write_sqlite(out / "pharmacolibrary-2026-11-19.sqlite", {"snapshot_date": "2026-11-19"})
+    col.write_sqlite(out / "pharmacolibrary.sqlite", {"snapshot_date": "2026-11-19"})
     assert n["record"] == 2 and n["parameter"] == 3 and n["paper"] == 2
     assert rt.verify_tables(out, None, dict(tally.src_counts)) == []
     recs = {r["stem"]: r for r in csv.DictReader((out / "pharmacolibrary-record.csv").open(encoding="utf-8"))}
@@ -144,7 +144,7 @@ def test_tables_match_the_yaml_and_carry_no_closed_text(kb, tmp_path):
     assert par[0]["unit_si"] != "" or par[0]["value_si"] != ""
     drug = open(out / "pharmacolibrary-drug.csv", encoding="utf-8").read()
     assert "Secret" not in drug and "brands" not in drug and "secret abstract" not in drug
-    conn = sqlite3.connect(out / "pharmacolibrary-2026-11-19.sqlite")
+    conn = sqlite3.connect(out / "pharmacolibrary.sqlite")
     assert conn.execute("select count(*) from parameter").fetchone()[0] == 3
     assert conn.execute("select count(*) from qcode").fetchone()[0] > 100
 
@@ -152,7 +152,7 @@ def test_tables_match_the_yaml_and_carry_no_closed_text(kb, tmp_path):
 def test_table_count_mismatch_is_reported(kb, tmp_path):
     out, rows, tally, col, args, dirs = _build(kb, tmp_path)
     col.write_csv(out)
-    col.write_sqlite(out / "pharmacolibrary-2026-11-19.sqlite", {})
+    col.write_sqlite(out / "pharmacolibrary.sqlite", {})
     wrong = dict(tally.src_counts, parameter=tally.src_counts["parameter"] + 1)
     assert rt.verify_tables(out, None, wrong)
     # and against the YAML inside real shards

@@ -980,7 +980,7 @@ def write_docs(out: Path, args, info: dict, rows: list[dict], rep: dict | None, 
         L += ["| `drugbank_restore.py` | fills the empty DrugBank fields from your own DrugBank copy |",
               "| `DATA_DICTIONARY.md`, `data_dictionary.yaml` | the stage files and flat tables: fields, "
               "units, allowed values, reviewer checks, parameter ids |",
-              f"| `pharmacolibrary-{info.get('snapshot_date') or info['created'][:10]}.sqlite` | the flat tables "
+              "| `pharmacolibrary.sqlite` | the flat tables "
               "as one SQLite database (CC BY 4.0) |",
               "| `pharmacolibrary-<table>.csv` | `drug`, `paper`, `record`, `parameter`, `pd_record`, "
               "`pgx_record` as CSV (CC BY 4.0) |",
@@ -1267,9 +1267,12 @@ def finish_research(out: Path, args, info: dict, rows: list[dict], tally: "rm.Ta
     n_csv = collector.write_csv(out, prefix)
     release = {"snapshot_date": snap, "git_commit": info["git_commit"], "git_tag": info["git_tag"] or "",
                "dataset": "research", "licence": "CC-BY-4.0", "tables": n_csv}
-    n_sql = collector.write_sqlite(out / f"{prefix}-{snap}.sqlite", release)
+    # one fixed name, like the CSV tables: a re-upload to the draft (or the next version, which
+    # starts from this one's files) replaces it; a dated name left the old database beside the
+    # new one. The snapshot date is in RELEASE.json and the database's own release table.
+    n_sql = collector.write_sqlite(out / f"{prefix}.sqlite", release)
     dd.write(out, collector=collector)
-    root_files += [f"{prefix}-{t}.csv" for t in rt.TABLES] + [f"{prefix}-{snap}.sqlite",
+    root_files += [f"{prefix}-{t}.csv" for t in rt.TABLES] + [f"{prefix}.sqlite",
                                                               "DATA_DICTIONARY.md", "data_dictionary.yaml"]
     shards = sorted(out.glob("research-*.tar*"))
     problems = rt.verify_tables(out, shards or None, dict(tally.src_counts), prefix)

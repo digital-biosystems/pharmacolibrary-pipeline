@@ -377,7 +377,7 @@ def verify_tables(out: Path, shards: list[Path] | None = None, expected: dict | 
     for t in ("record", "parameter", "pd_record", "pgx_record"):
         with (out / f"{prefix}-{t}.csv").open(encoding="utf-8", newline="") as fh:
             csvn[t] = sum(1 for _ in csv.DictReader(fh))
-    conn = sqlite3.connect(next(out.glob(f"{prefix}-*.sqlite")))
+    conn = sqlite3.connect(out / f"{prefix}.sqlite")
     try:
         for t in csvn:
             sqln = conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
