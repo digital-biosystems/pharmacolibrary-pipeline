@@ -616,12 +616,20 @@ def _modelica_ids(mroot: Path) -> set:
     return ids
 
 
+# what the docs build writes into a record's bundle directory beside the archives
+_RECORD_SIDECARS = ("_params.json", "_sim_controls.json", "_provenance.json", ".svg")
+
+
 def prune_bundles(drug: str, keep: list, *, docs_dir: Path, dry_run: bool = False) -> list:
     """Delete bundle directories under the drug card whose model is no longer emitted.
 
     Without this a re-run that drops a record leaves its archives on the site forever, still
-    downloadable, with no page linking them. Only directories holding nothing but .zip files
-    are touched — never a page, never anything this module did not put there.
+    downloadable, with no page linking them. Only directories holding nothing but the record's
+    own generated files are touched — its .zip archives and the `{id}_params.json`,
+    `{id}_sim_controls.json`, `{id}_provenance.json` and `{id}.svg` the docs write beside them
+    (a .zip-only rule kept every record directory written since those appeared: paroxetine
+    Zhang_2025, dropped as olanzapine's model, still offered six downloads) — never a page,
+    never anything else.
     """
     card = Path(docs_dir) / "drugs" / _page_dir(_slug(drug))
     if not card.is_dir():
@@ -631,7 +639,9 @@ def prune_bundles(drug: str, keep: list, *, docs_dir: Path, dry_run: bool = Fals
         if not d.is_dir() or d.name in keep:
             continue
         contents = list(d.iterdir())
-        if not contents or any(f.suffix != ".zip" for f in contents):
+        own = {f"{d.name}{sfx}" for sfx in _RECORD_SIDECARS}
+        if not contents or any(not f.is_file() or (f.suffix != ".zip" and f.name not in own)
+                               for f in contents):
             continue                       # not a bundle directory — leave it alone
         gone.append(d)
         if not dry_run:

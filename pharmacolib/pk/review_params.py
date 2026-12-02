@@ -291,6 +291,10 @@ def extract_review_params(drug: str, *, backend=DEFAULT_BACKEND, model=None,
             _log(f"[review_params] {stem}: skipped — title/abstract never name {drug!r} "
                  f"(off-target secondary source)")
             continue
+        why = off_target_reason(pdir, stem)
+        if why:
+            _log(f"[review_params] {stem}: skipped — {why} (off-target secondary source)")
+            continue
         domain = "review" if review else ("pd_descriptive" if pd_descriptive else "pk_descriptive")
         n_sec += 1
         root = v2._load_tei_root(drug_dir, stem)
@@ -538,6 +542,23 @@ def paper_names_substance(pdir: Path, stem: str, names: set[str],
     return False
 
 
+def off_target_reason(pdir: Path, stem: str) -> str | None:
+    """Why the paper's own PK relevance pre-screen says its kinetics are not this substance's,
+    or None.
+
+    `_pk_relevance.yaml` 'irrelevant' is the reader's verdict that the paper reports no PK of
+    THIS substance — in the secondary tier almost always because the numbers belong to another
+    one (paroxetine Zhang_2025 is olanzapine's popPK, azithromycin's donor Alshehri_2023 is
+    ivermectin's, methanol Zhao_2019 is gardneramine's), otherwise because the paper reports
+    none. Either way nothing in it can stand for this substance: no secondary model, no
+    gap-fill donor. Checked 2026-12-02 over 1,434 secondary models: 262 of the 388 shown as
+    Simulated came from such papers."""
+    v = poppk_verdict(pdir, stem)
+    if v.get("relevance") == "irrelevant":
+        return "PK relevance pre-screen: " + (str(v.get("reason") or "irrelevant")[:160])
+    return None
+
+
 def measures_metabolite(record: dict, drug: str) -> bool:
     """True when the record's analyte is not the dosed drug — i.e. a metabolite was measured.
 
@@ -679,6 +700,12 @@ def build_review_pk_model(drug: str, stem: str, records: list[dict], meta: dict,
         "metabolite": None, "links": [], "topology_template": topology,
         "invariants": (["F==1", "Fm==1", "no_molar_correction"] if apparent else []),
         "provenance": {"modality": modality(), "stem": stem, "source": "review-secondary"},
+        # not a fitted model: a 1C/2C built from reported values (NCA, a review's summary, a
+        # PD paper's PK). The reviewer holds it at needs_review whatever else passes
+        # (reviewer_agent.param_derived); the volume says whether it was derived.
+        "derivation": {"kind": "param_derived",
+                       "source": str(meta.get("domain") or "review"),
+                       "volume": "reported" if vc else "CL·t½/ln2"},
         "status": "extracted",
         "interpretation_flags": [
             f"built from REVIEW reference values ({stem}) — secondary source",
@@ -714,6 +741,13 @@ def consolidate_review_models(drug: str, *, backend=DEFAULT_BACKEND, model=None,
         _log(f"[review_params] {_stem}: not used — title/abstract never name {drug!r} "
              f"(no review model, no gap-fill donor)")
         review.pop(_stem)
+    # ...and the relevance gate (off_target_reason): a paper that names the substance but
+    # reports another one's kinetics passed the substance gate above
+    for _stem in [s for s in review if off_target_reason(pdir, s)]:
+        _log(f"[review_params] {_stem}: not used — {off_target_reason(pdir, _stem)} "
+             f"(no review model, no gap-fill donor)")
+        review.pop(_stem)
+        _dropped.append(_stem)
     # Nothing left to consolidate is NOT a reason to return early when the gate removed
     # something: the cleanup below must still strip the review models and gap-fills those
     # papers left in _interpretv2.yaml on an earlier run, or they outlive the fix.

@@ -1286,6 +1286,29 @@ def replicated(checks: list[dict]) -> bool:
                for c in checks or [])
 
 
+def param_derived(record: dict) -> str | None:
+    """The blocking reason of a record built from reported values (not a fitted model), or None.
+
+    review_params builds a 1C/2C model from a paper's reference values — NCA CL and t½, a
+    review's typical CL/V, a PD paper's PK — when the paper fitted none (bupivacaine
+    Venkatachalam_2022, defibrotide Tocchetti_2016, both screened is_poppk=no). It runs, but it
+    is not the paper's model, so it never passes as Simulated: it is held at needs_review for a
+    person to judge, and the reason says how it was made. A record built by an older scholar,
+    before the field existed, is recognised by its review-secondary provenance."""
+    der = record.get("derivation") or {}
+    if der.get("kind") != "param_derived" and \
+            (record.get("provenance") or {}).get("source") != "review-secondary":
+        return None
+    src = {"pk_descriptive": "a non-compartmental / descriptive PK analysis",
+           "pd_descriptive": "a descriptive PD paper's PK values",
+           "review": "a review's consolidated values"}.get(str(der.get("source") or ""),
+                                                          "the paper's reported values")
+    derived = any("derived from CL·t½/ln2" in str(f) for f in record.get("interpretation_flags") or []) \
+        or der.get("volume") == "CL·t½/ln2"
+    return (f"param_derived: model built from {src}, not a model the paper fitted"
+            + ("; volume derived as CL·t½/ln2" if derived else ""))
+
+
 def decide(checks: list[dict], scores: dict, record: dict, *,
            has_model: bool = True, has_sim: bool = True, quarantined: bool = False,
            defaulted: list | None = None, refusal: str = "") -> tuple[str, list[str], str, list[str]]:
@@ -1379,6 +1402,12 @@ def decide(checks: list[dict], scores: dict, record: dict, *,
     if xc_fail:
         return ("needs_review", [c.get("blocking_reason") or c["id"] for c in xc_fail],
                 "scholar", advisory)
+    # Built from reported values, not fitted: whatever else passed, the paper did not state
+    # this model — neither 'reproduces the paper' nor 'simulated' is a fair word for it
+    # (reproducing a t½ the volume was derived from would be circular). A person decides.
+    pd_note = param_derived(record)
+    if pd_note:
+        return "needs_review", [pd_note], "scholar", advisory
     if not replicated(checks):
         return "simulated", [], "none", advisory
     # An advisory-only record is still a candidate: it says the model reproduces the paper and

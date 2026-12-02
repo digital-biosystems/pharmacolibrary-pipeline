@@ -110,8 +110,10 @@ def biomarker_paper_reason(verdict: dict) -> str | None:
     """Why the paper's own screen verdicts say its kinetics are a BIOMARKER's, or None.
 
     Deliberately narrow: the review-secondary tier builds reference-value records from papers
-    that are not popPK papers by design (reviews, PD papers), so `is_poppk=no` or an
-    `irrelevant` relevance verdict on its own is no evidence. It counts only when the screen
+    that are not popPK papers by design (reviews, PD papers), so `is_poppk=no` on its own is
+    no evidence. (An `irrelevant` relevance verdict now keeps a paper out of that tier
+    altogether — review_params.off_target_reason — so it no longer reaches here.) It counts
+    only when the screen
     classified the paper biomarker_turnover, or when the verdict's reason itself names a
     biomarker ('models uric acid disposition …')."""
     if verdict.get("paper_class") == BIOMARKER_PAPER_CLASS:
