@@ -4881,8 +4881,18 @@ def model_stats_entry(a: Artifacts, recs: list[dict], slug: str = "") -> dict:
     the counts of the entry (counts, tally, papers), so `build_set --index-only` brings them up
     to date with the counting rules."""
     tally, counts, papers, params = _record_numbers(a, recs, slug)
+    from pharmacolib.docs import agent_funnel
+    name = re.sub(r"^(drug|toxin)_", "", getattr(getattr(a, "dir", None), "name", "") or "") or slug
+    try:
+        agents = agent_funnel.drug_funnel(a, recs, _pd_records(a), _pgx_records(a), name)
+    except Exception as e:                       # noqa: BLE001 — counts never stop a page
+        print(f"[docs] agent funnel {name}: {type(e).__name__}: {e}")
+        agents = {}
     return {
         "counts": counts, "tally": tally, "papers": papers, "parameters": params,
+        # what the scholar, engineer and reviewer did with these records, and the rules
+        # behind each failure (docs.agent_funnel; summed by ledger.model_stats)
+        "agents": agents,
         "verdicts": {
             "pk": _verdict_counts(r["effective_status"] for r in recs),
             "pd": _verdict_counts(r["status"] for r in _pd_records(a)),

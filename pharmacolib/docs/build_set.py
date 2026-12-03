@@ -394,6 +394,19 @@ def _scholar_table(docs_dir: Path, scholar: dict | None, library: dict | None) -
     return "\n".join(t) + "\n\n"
 
 
+def _agents_section(ms: dict) -> str:
+    """'Validation by agent': the scholar's, engineer's and reviewer's counts and the rules
+    behind their failures, summed over the index entries (docs.agent_funnel)."""
+    from pharmacolib.docs import agent_funnel
+    try:
+        return agent_funnel.about_section(ms.get("agents") or {},
+                                          counted=ms.get("agents_pages", 0),
+                                          pages=ms.get("pages", 0))
+    except Exception as e:                       # noqa: BLE001 — a section, not the page
+        print(f"{_ts()} docs_set: validation-by-agent section skipped ({type(e).__name__}: {e})")
+        return ""
+
+
 def _write_pipeline(docs_dir: Path, tiles: str, *, force: bool, written: list,
                     skipped: list) -> None:
     """pipeline.md: the ledger's tiles and corpus cards — the numbers a curator reads — moved
@@ -443,7 +456,8 @@ def _write_pipeline(docs_dir: Path, tiles: str, *, force: bool, written: list,
             "interpretation → validation*, then a model is built and its simulation compared "
             "with the paper's reported values. Parameter estimates keep the paper's labels "
             "and units.\n\n"
-            + _numbers_section(docs_dir) +
+            + _numbers_section(docs_dir)
+            + _agents_section(ms) +
             "<details>\n<summary>Pipeline output before review (scholar tiles and corpus cards)"
             "</summary>\n\n"
             + _scholar_table(docs_dir, _scholar_for_note(docs_dir), _library_models())

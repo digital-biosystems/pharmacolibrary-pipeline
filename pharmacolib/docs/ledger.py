@@ -796,13 +796,18 @@ def model_stats(docs_dir: Path) -> dict:
                told apart by the entry's page directory (drug_* / toxin_*)
     models     generated Modelica files: pk, pd, quarantined
     replication {pass, fail, no_reference, no_check, stale} over popPK records
+    agents     per store, the agent funnel (docs.agent_funnel) summed over the entries that
+               carry it: {'drug'|'toxin': {domain: {scholar, engineer, reviewer, *_rules}}};
+               agents_pages counts those entries
     counted / pages — entries carrying these fields / all entries (older entries lack them
     until the page is rebuilt or build_set --index-only refreshes them)."""
     from pharmacolib import status_vocab
     from pharmacolib.docs.nav import read_index_store
     entries = list(read_index_store(Path(docs_dir)).values())
+    from pharmacolib.docs import agent_funnel
     out = {"pages": len(entries), "counted": 0, "models": {}, "replication": {},
-           "verdicts": {}, "internal": {}, "by_scope": {"drug": {}, "toxin": {}}}
+           "verdicts": {}, "internal": {}, "by_scope": {"drug": {}, "toxin": {}},
+           "agents": {"drug": {}, "toxin": {}}, "agents_pages": 0}
 
     def add(d, k, n):
         d[k] = d.get(k, 0) + int(n or 0)
@@ -816,6 +821,9 @@ def model_stats(docs_dir: Path) -> dict:
         for k, n in (e.get("replication") or {}).items():
             add(out["replication"], k, n)
         scope = "toxin" if str(e.get("dir") or "").startswith("toxin_") else "drug"
+        if "agents" in e:
+            out["agents_pages"] += 1
+            agent_funnel.merge(out["agents"][scope], e.get("agents") or {})
         for dom, hist in (e.get("verdicts") or {}).items():
             dv = out["verdicts"].setdefault(dom, {})
             di = out["internal"].setdefault(dom, {})
@@ -1395,6 +1403,20 @@ def ledger_pages(docs_dir: Path, *, link_prefix: str = "drugs", benchmark_root=N
     rows = blob["rows"]
     runs = blob.get("runs") or {}
     pages: dict[str, str] = {}
+    # each panel / run group: what its drugs' records went through, agent by agent — the
+    # index entries' funnels (docs.agent_funnel), keyed like apply_tally's tallies
+    from pharmacolib.docs import agent_funnel
+    from pharmacolib.docs.nav import read_index_store
+    _agents = {k: e["agents"] for k, e in read_index_store(docs_dir).items()
+               if isinstance(e.get("agents"), dict)}
+
+    def agents_line(drugs: list[dict]) -> str:
+        tot: dict = {}
+        for r in drugs:
+            d = rx._drug_dir(r.get("drug") or "")
+            if d is not None and d.name in _agents:
+                agent_funnel.merge(tot, _agents[d.name])
+        return agent_funnel.group_line(tot)
 
     # overview first — it asserts the index of everything that follows
     pages["ledger/README.md"] = _overview(blob, docs_dir, benchmark_root)
@@ -1409,6 +1431,7 @@ def ledger_pages(docs_dir: Path, *, link_prefix: str = "drugs", benchmark_root=N
             continue
         body = (f'<p class="pnote">{html.escape(PANEL_NOTE.get(p, ""))} · {len(drugs)} drugs'
                 f' · e/r/o = extracted / rejected / other outcomes</p>\n\n'
+                f'{agents_line(drugs)}\n'
                 f'{_table(drugs, total, docs_dir, link_prefix)}\n')
         pages[f"ledger/p-{p}.md"] = _page(f"{p} panel", f"{len(drugs)} drugs", body)
 
@@ -1419,7 +1442,8 @@ def ledger_pages(docs_dir: Path, *, link_prefix: str = "drugs", benchmark_root=N
             continue
         st = runs.get(lb) or {"status": run_state.NEVER_RUN}
         sub = "  ·  ".join(_group_meta(lb, drugs, total, st)[0])
-        body = (f'<details open>{_group_summary(lb, drugs, total, st)}'
+        body = (f'{agents_line(drugs)}\n'
+                f'<details open>{_group_summary(lb, drugs, total, st)}'
                 f'{_table(drugs, total, docs_dir, link_prefix)}</details>\n')
         pages[f"ledger/{_shard_name(lb)}.md"] = _page(lb, sub, body)
 
