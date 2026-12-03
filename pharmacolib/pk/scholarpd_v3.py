@@ -241,10 +241,21 @@ def _element_counts(formula: str) -> dict[str, int] | None:
     return counts
 
 
-def _drug_formula(drug: str) -> dict[str, int] | None:
+def _manifest(drug: str) -> dict:
     d = paths.find_drug_dir(re.sub(r"[^a-z0-9]+", "_", drug.lower()).strip("_"))
-    m = _load(d / "manifest.yaml") if d is not None else {}
-    return _element_counts(str(m.get("molecular_formula") or ""))
+    return (_load(d / "manifest.yaml") or {}) if d is not None else {}
+
+
+def _drug_formula(drug: str) -> dict[str, int] | None:
+    return _element_counts(str(_manifest(drug).get("molecular_formula") or ""))
+
+
+def _generic_words(drug: str) -> set[str]:
+    """Words of the drug's own name (folder, generic_name, name) — never a synonym or brand:
+    propanol's manifest lists the misprint 'proponol', one letter from propofol."""
+    m = _manifest(drug)
+    return {w for n in (drug, m.get("generic_name"), m.get("name")) if n
+            for w in re.split(r"[^a-z0-9]+", _dashes(str(n)).lower()) if w}
 
 
 def _one_edit(a: str, b: str) -> bool:
@@ -287,8 +298,8 @@ def other_drug_driver(drug: str, driver: dict, names: set[str],
         return None
     # a misprint of the drug's name, one letter off: acepromazine's Sedrish_1999 printed
     # 'acpromazine', infliximab's 'inflximab'. Eight letters at least, so two short names
-    # one letter apart stay two drugs.
-    words = {w for n in names for w in re.split(r"[^a-z0-9]+", n) if len(w) >= 8}
+    # one letter apart stay two drugs; and only the drug's own name, not its synonyms.
+    words = {w for w in _generic_words(drug) if len(w) >= 8}
     if any(len(t) >= 8 and any(_one_edit(t, w) for w in words) for t in toks):
         return None
     counts = _element_counts(comp)

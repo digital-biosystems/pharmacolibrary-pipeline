@@ -105,6 +105,7 @@ def test_misprinted_name_and_formula_are_the_drug(monkeypatch):
     # driver was 'NH4Cl' (manifest Hill formula 'ClH4N'): both were dropped as another drug's
     f = v3.other_drug_driver
     monkeypatch.setattr(v3, "_drug_formula", lambda drug: None)
+    monkeypatch.setattr(v3, "_manifest", lambda drug: {})
     assert f("acepromazine", {"driver_compound": "acpromazine", "kind": "conc_no_pk"},
              {"acepromazine"}) is None
     assert f("infliximab", {"driver_compound": "inflximab dose number", "kind": "dose_only"},
@@ -114,6 +115,9 @@ def test_misprinted_name_and_formula_are_the_drug(monkeypatch):
              {"sotalol"}) == "satalol"
     assert f("prednisone", {"driver_compound": "prednisolone", "kind": "conc_no_pk"},
              {"prednisone"}) == "prednisolone"
+    # a misprinted SYNONYM is not the drug's name: propanol's manifest lists 'proponol'
+    assert f("propanol", {"driver_compound": "propofol", "kind": "conc_no_pk"},
+             {"propanol", "proponol"}) == "propofol"
     monkeypatch.setattr(v3, "_drug_formula", lambda drug: v3._element_counts("ClH4N"))
     names = {"ammonium chloride"}
     assert f("ammonium_chloride", {"driver_compound": "NH4Cl", "kind": "dose_only"}, names) is None
