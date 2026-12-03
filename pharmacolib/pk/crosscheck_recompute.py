@@ -113,7 +113,7 @@ def recompute_reader(entry: dict) -> tuple[dict, int]:
 
 
 def _reliability(combined: dict, status_effect) -> str:
-    return ("confirmed" if combined["verdict"] == "confirmed"
+    return ("confirmed" if combined["verdict"] in v2.CONFIRMING_VERDICTS
             else "unconfirmed" if combined["verdict"] in ("partial", "disputed")
             else "confirmed" if status_effect == "elevate" else "unconfirmed")
 

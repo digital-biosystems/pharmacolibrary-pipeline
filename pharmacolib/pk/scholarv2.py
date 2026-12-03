@@ -3736,6 +3736,22 @@ def _compartment_caption_override(label: str, caption: str, unit: str, o: dict) 
     return _mk_link(pid, "caption_compartment", 0.9, o)
 
 
+# A label that names only a GENERIC volume of distribution — 'Volume of distribution (l/kg)',
+# 'distribution volume', 'Vd', 'V' — with nothing else in it. The LLM verifier's Vss (Q65) is
+# refused for such a label (link_parameter). Deliberately narrow: steady-state volumes are
+# printed in too many shapes to recognise ('Vssd', 'V₉ss', '(Vd)ss', 'VssWGTBL', 'distribution
+# volume at assumed distribution equilibrium'), so a label is only judged when it is plainly
+# generic.
+_GENERIC_V_LABEL_RE = re.compile(
+    r"(?i)^(?:apparent\s+)?(?:(?:volume\s+of\s+)?distribution(?:\s+volume)?|volume|vd?)$")
+_V_GENERAL_ID = "Q61"     # V — the volume of distribution when the paper names no kind
+
+
+def _generic_volume_label(label: str) -> bool:
+    core = re.sub(r"\s*\([^()]*\)?\s*$", "", str(label or "")).strip()
+    return bool(_GENERIC_V_LABEL_RE.match(re.sub(r"\s+", " ", core)))
+
+
 # Chemical element symbols that are ANALYTE names in a toxicology paper, never parameters.
 # Deliberately excludes symbols this ontology uses as parameter names in their own right —
 # V (volume), F (bioavailability), Q (flow), N — since those resolve on an exact tier long
@@ -4011,6 +4027,17 @@ def link_parameter(label: str, role_hint: str = "", unit: str = "",
             if (det_pid and vpid != det_pid
                     and _dim_conflicts(vpid, _u, o) and not _dim_conflicts(det_pid, _u, o)):
                 return _mk_link(det_pid, f"{det_method}_llm_dim_refused", det_conf, o)
+            # Vss is a claim about HOW the volume was derived (at steady state), and a label
+            # that does not say so does not support it. Kaye_1986's Table 2 prints only
+            # "Volume of distribution (l kg-1)"; the verifier read the garbled label as Q65
+            # (Vss) while the second reader linked Q61 (V), and the record lost its
+            # "Reproduces paper" verdict over a link the paper never made. Without a
+            # steady-state cue — a label naming only a generic volume, and no definition in
+            # the caption saying otherwise — the volume is the general V (Q61), or the
+            # deterministic guess when there was one.
+            if vpid in _VSS_IDS and _generic_volume_label(label) and not definition:
+                fb = det_pid if det_pid and det_pid not in _VSS_IDS else _V_GENERAL_ID
+                return _mk_link(fb, "llm_vss_refused", 0.6, o)
             method = ("llm" if det_pid is None else
                       "llm_confirmed" if vpid == det_pid else "llm_corrected")
             return _mk_link(vpid, method, 0.6, o)
@@ -8740,6 +8767,18 @@ def compare_results(primary: dict, secondary: dict,
 
     # ── per-parameter: link (parameter_id), value, covariate form ─────────────
     pmap, smap = _params_by_key(primary), _params_by_key(secondary)
+    # Pair a parameter the two readers tagged with different compounds when its label is
+    # unique on both unmatched sides. Karvaly_2021 (atorvastatin) tagged the same three rows
+    # 'atorvastatin+atorvastatin lactone' in one reading and 'atorvastatin' in the other: the
+    # equal values 1.74 / 0.135 / 358 became six one-sided fields and agreement fell to 0.3.
+    # The compound disagreement itself is already a field (screen.primary_analyte).
+    p_only = [k for k in pmap if k not in smap]
+    s_only = [k for k in smap if k not in pmap]
+    for k in p_only:
+        same_p = [x for x in p_only if x[1] == k[1]]
+        same_s = [x for x in s_only if x[1] == k[1]]
+        if len(same_p) == 1 and len(same_s) == 1:
+            smap[k] = smap.pop(same_s[0])
     for k in sorted(set(pmap) | set(smap), key=lambda t: (t[0], t[1])):
         pp, sp = pmap.get(k), smap.get(k)
         label = k[1]
@@ -9078,14 +9117,47 @@ def combine_readers(readers: dict, primary_model: str | None = None) -> dict:
         return {"verdict": "unchecked", "n_agree": 0, "n_readers": 0, "models": []}
     agree = [m for m, e in entries.items() if e["status_effect"] == "elevate"]
     blocked = [m for m, e in entries.items() if e["status_effect"] == "block"]
-    if len(agree) == len(entries):
-        verdict = "confirmed"
-    elif blocked:
-        verdict = "disputed"          # a structural parameter differs for at least one reader
-    else:
-        verdict = "partial"
+    verdict = majority_verdict(len(agree), len(blocked), len(entries), n_backing(entries.values()))
     return {"verdict": verdict, "n_agree": len(agree), "n_readers": len(entries),
             "models": sorted(entries)}
+
+
+def n_backing(entries) -> int:
+    """Readers that back the first reading: no contradiction ('block'), and an agreement rate
+    that reaches xcheck_min_agreement (X1's threshold)."""
+    try:
+        from pharmacolib.pk.reviewer_agent import xcheck_min_agreement
+        thr = xcheck_min_agreement()
+    except Exception:
+        thr = 0.5
+    n = 0
+    for e in entries:
+        r = (e or {}).get("agreement_rate")
+        if (e or {}).get("status_effect") != "block" and (r is None or float(r) >= thr):
+            n += 1
+    return n
+
+
+def majority_verdict(n_agree: int, n_blocked: int, n_readers: int,
+                     n_backers: int | None = None) -> str:
+    """The combined verdict of the readers that answered.
+
+    confirmed — every reader agrees. disputed — a reader contradicts a structural parameter.
+    majority — a reader contradicts, but at least as many readers back the first reading
+    (n_backing: no contradiction, agreement at the threshold): with the first reading they
+    outvote it (operator policy 2026-12-03: first + third reading against the second). The
+    first reading alone against one contradicting reader stays disputed.
+    partial — no contradiction, but not every reader agrees (one-sided fields)."""
+    if n_readers and n_agree == n_readers:
+        return "confirmed"
+    if n_blocked:
+        n_not = n_readers - n_blocked if n_backers is None else n_backers
+        return "majority" if n_not >= 1 and n_not >= n_blocked else "disputed"
+    return "partial"
+
+
+# combined verdicts that leave the first reading confirmed (reliability 'confirmed')
+CONFIRMING_VERDICTS = ("confirmed", "majority")
 
 
 def _apply_cross_check_reliability(interpreted: dict, xres: dict) -> None:
@@ -9128,7 +9200,7 @@ def _apply_cross_check_reliability(interpreted: dict, xres: dict) -> None:
             # 'reliability' stays the single word every existing consumer reads. With more
             # than one reader it is the COMBINED verdict: confirmed only when every reader
             # that answered agreed.
-            "reliability": ("confirmed" if combined["verdict"] == "confirmed"
+            "reliability": ("confirmed" if combined["verdict"] in CONFIRMING_VERDICTS
                             else "unconfirmed" if combined["verdict"] in ("partial", "disputed")
                             else "confirmed" if cc.get("status_effect") == "elevate"
                             else "unconfirmed"),

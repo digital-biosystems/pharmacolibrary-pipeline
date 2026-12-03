@@ -1727,7 +1727,7 @@ def _apply_pd_reliability(interpreted: dict, xres: dict) -> None:
         readers = v2.canonical_readers(cc.get("readers") or {})
         combined = v2.combine_readers(readers, primary_model)
         model["cross_check"] = {
-            "reliability": ("confirmed" if combined["verdict"] == "confirmed"
+            "reliability": ("confirmed" if combined["verdict"] in v2.CONFIRMING_VERDICTS
                             else "unconfirmed" if combined["verdict"] in ("partial", "disputed")
                             else "confirmed" if cc.get("status_effect") == "elevate"
                             else "unconfirmed"),

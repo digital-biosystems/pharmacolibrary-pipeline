@@ -481,9 +481,12 @@ def check_cross_check(record: dict, min_agreement: float | None = None) -> list[
     * skipped — no second reader answered (not cross-checked, or every reader returned nothing).
       The absence of a second reading is not evidence against the first.
     * fail — at least one reader CONTRADICTS the primary on a value (a field differs after
-      numeric normalisation), or the lowest reader's agreement rate (agreeing fields over
-      compared fields) is below `xcheck_min_agreement` (0.5). A fail caps the record at
-      Needs review.
+      numeric normalisation) and fewer readers back the primary than contradict it, or the
+      lowest reader's agreement rate (agreeing fields over compared fields) is below
+      `xcheck_min_agreement` (0.5). A fail caps the record at Needs review.
+    * pass (majority) — readers contradict, but at least as many readers back the primary (no
+      contradiction, rate at the threshold): with the first reading they outvote it. The
+      agreement rate is then the backing readers' lowest.
     * pass — at least one reader answered, none contradicts, the agreement rate reaches the
       threshold. Fields only one reader extracted lower the rate and are counted, but do not
       contradict.
@@ -510,7 +513,16 @@ def check_cross_check(record: dict, min_agreement: float | None = None) -> list[
     n_cmp = sum(r["n_compared"] for r in rs)
     n_fok = sum(r["n_agree"] for r in rs)
     one = sum(r["n_one_sided"] for r in rs)
-    if any(r["contradicts"] for r in rs):
+    contra = [r for r in rs if r["contradicts"]]
+    backing = [r for r in rs if not r["contradicts"] and (r["rate"] is None or r["rate"] >= thr)]
+    if contra and backing and len(backing) >= len(contra):
+        # Outvoted (operator policy 2026-12-03): the first reading and at least as many other
+        # readers against the contradicting ones — a second reading disputed, a third agreed.
+        # The agreement rate is the backing readers'; the contradiction stays in `obtained`.
+        verdict = "majority"
+        rates = [r["rate"] for r in backing if r["rate"] is not None]
+        rate = min(rates) if rates else None
+    elif contra:
         verdict = "disputed"
     elif one:
         verdict = "partial"
@@ -522,7 +534,10 @@ def check_cross_check(record: dict, min_agreement: float | None = None) -> list[
             f"({n_fok} of {n_cmp} compared fields agree"
             + (f", {one} extracted by one reader only" if one else "")
             + f"); {n_agree} of {len(rs)} reader(s) without a contradiction "
-            f"({', '.join(r['model'] for r in rs)})")
+            f"({', '.join(r['model'] for r in rs)})"
+            + (f"; outvoted: {', '.join(r['model'] for r in contra)} contradicted, "
+               f"{', '.join(r['model'] for r in backing)} agreed with the first reading"
+               if verdict == "majority" else ""))
     if verdict == "disputed" or (rate is not None and rate < thr):
         why = "contradicted by a second reader" if verdict == "disputed" else \
             f"agreement {rate} is below {thr}"
@@ -531,7 +546,9 @@ def check_cross_check(record: dict, min_agreement: float | None = None) -> list[
                      note=f"cross-check {why}: {desc}", blocking_reason="cross_check_disputed")]
     return [_chk("X1_cross_check", "cross_check", "pass", obtained=desc, ratio=rate, tolerance=thr,
                  severity="blocking",
-                 note="a second reader did not contradict the extraction")]
+                 note=("a reader contradicted the extraction, but the first reading and at least as "
+                       "many other readers agree: outvoted" if verdict == "majority"
+                       else "a second reader did not contradict the extraction"))]
 
 
 def check_replication(record: dict, targets: list[dict], sim_metrics: dict,

@@ -2603,7 +2603,7 @@ def _pgx_fields(r: dict, rec: dict, gene, pm: dict, cit: dict) -> list[str]:
 
 
 # the least reassuring second reading of a merged PGx record leads its badge
-_XC_VERDICT_RANK = {"disputed": 0, "partial": 1, "confirmed": 2}
+_XC_VERDICT_RANK = {"disputed": 0, "partial": 1, "majority": 2, "confirmed": 3}
 
 
 def _pgx_xc_worst(a: Artifacts, r: dict) -> dict:
@@ -4431,10 +4431,10 @@ def _xc_combined(cc: dict) -> dict:
     """The record's verdict over ALL its readers — never the most favourable one.
 
     'confirmed' requires every reader that answered to agree; one reader disagreeing on a
-    structural parameter makes the record 'disputed'. Taking the best verdict would turn each
-    extra reader into a search for one that agrees.
+    structural parameter makes the record 'disputed' — unless at least as many readers agree,
+    which with the first reading outvotes it: 'majority' (scholarv2.majority_verdict).
     """
-    from pharmacolib.pk.scholarv2 import reader_is_empty
+    from pharmacolib.pk.scholarv2 import majority_verdict, n_backing, reader_is_empty
     readers = _xc_readers(cc)
     # The stored verdict is kept unless merging same-model readers changed the reader set it
     # was computed over, or a reader gave no answer (stored verdicts from before
@@ -4448,15 +4448,14 @@ def _xc_combined(cc: dict) -> dict:
         return {"verdict": "unchecked", "n_agree": 0, "n_readers": 0}
     agree = [m for m, e in entries.items() if e["status_effect"] == "elevate"]
     blocked = [m for m, e in entries.items() if e["status_effect"] == "block"]
-    verdict = ("confirmed" if len(agree) == len(entries)
-               else "disputed" if blocked else "partial")
+    verdict = majority_verdict(len(agree), len(blocked), len(entries), n_backing(entries.values()))
     return {"verdict": verdict, "n_agree": len(agree), "n_readers": len(entries)}
 
 
 _XC_VERDICT_BADGE = {"confirmed": "pk-badge--green", "partial": "pk-badge--orange",
-                     "disputed": "pk-badge--red"}
+                     "majority": "pk-badge--green", "disputed": "pk-badge--red"}
 _XC_VERDICT_LABEL = {"confirmed": "cross-checked ✓", "partial": "cross-check: partial",
-                     "disputed": "cross-check: disputed"}
+                     "majority": "cross-checked ✓ (majority)", "disputed": "cross-check: disputed"}
 
 
 _SPECIES: dict = {}

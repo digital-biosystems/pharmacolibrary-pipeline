@@ -86,3 +86,31 @@ def test_second_reader_split_primary_against_other_splits(tmp_path, monkeypatch)
 def test_second_reader_no_reading_of_the_paper_stays_no_model(tmp_path, monkeypatch):
     res = _xcheck(tmp_path, monkeypatch, {"P_2020": _read(5.0)}, {"Q_2019": _read(5.0)})
     assert res["P_2020"]["cross_check"]["note"] == "secondary extraction produced no model"
+
+
+def test_compare_results_pairs_rows_whose_compound_tag_differs():
+    # atorvastatin Karvaly_2021: the same three values tagged with different compounds were
+    # six one-sided fields (agreement 0.3); paired, they agree
+    def m(comp):
+        return {"parameters": [
+            {"label_verbatim": "Median Ka (range, 1/h)", "parameter_id": "Q49", "value": "1.74", "compound": comp},
+            {"label_verbatim": "Median V/F (range, L)", "parameter_id": "Q76", "value": "358", "compound": comp}]}
+    out = v2.compare_results(m("atorvastatin+atorvastatin lactone"), m("atorvastatin"),
+                             {"primary_analyte": "atorvastatin+atorvastatin lactone"},
+                             {"primary_analyte": "atorvastatin"})["cross_check"]
+    assert not [f for f in out["fields"] if f["agreement"] == "only_one_extracted"]
+    assert [f["path"] for f in out["fields"] if f["agreement"] == "mismatch"] == ["screen.primary_analyte"]
+
+
+def test_llm_vss_needs_a_steady_state_cue(monkeypatch):
+    # doxazosin Kaye_1986: "Volume of distribution (l kg-1)" linked Vss by the verifier
+    monkeypatch.setattr(v2, "_llm_link_ontology", lambda *a, **k: "Q65")
+    lk = v2.link_parameter("distribution (1 kg-')", "", "L/kg", make_backend_fn=lambda: None)
+    assert lk["parameter_id"] == "Q61" and lk["link_method"] == "llm_vss_refused"
+    lk = v2.link_parameter("volume at steady state (l kg-')", "", "L/kg", make_backend_fn=lambda: None)
+    assert lk["parameter_id"] == "Q65"
+    for generic in ("Volume of distribution (l/kg)", "Vd (L)", "apparent volume", "distribution volume"):
+        assert v2._generic_volume_label(generic), generic
+    for vss in ("Vssd (L/kg)", "(Vd)ss (L)", "Vd ,, (liters)", "V₉ss (L/kg)", "VssWGTBL",
+                "distribution volume at assumed distribution equilibrium", "Total volume of distr. (l)"):
+        assert not v2._generic_volume_label(vss), vss

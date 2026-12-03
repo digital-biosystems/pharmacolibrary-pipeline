@@ -149,6 +149,38 @@ def test_x1_counts_distinct_models_once_and_skips_empty_readers():
     assert ra.check_cross_check({"cross_check": {"reliability": "unchecked"}})[0]["status"] == "skipped"
 
 
+
+def test_x1_a_third_reader_that_agrees_outvotes_a_contradicting_second():
+    # operator policy 2026-12-03: first + third reading against the second
+    bad = {"path": "screen.primary_analyte", "primary": "atorvastatin+atorvastatin lactone",
+           "secondary": "atorvastatin", "agreement": "mismatch"}
+    kimi = {"kimi-k3.1-pro": {"status_effect": "elevate", "n_compared": 7, "n_agree": 7,
+                              "agreement_rate": 1.0, "fields": [], "checked_at": "2026-12-03"}}
+    rec = _cc([bad], n_cmp=7, n_agree=6, status_effect="block", extra=kimi)
+    c = ra.check_cross_check(rec)[0]
+    assert c["status"] == "pass" and "verdict majority" in c["obtained"]
+    assert "outvoted: gpt-oss-120b contradicted, kimi-k3.1-pro agreed" in c["obtained"]
+    assert ra.check_cross_check(_cc([bad], n_cmp=7, n_agree=6, status_effect="block"))[0]["status"] == "fail"
+    # a third reader that contradicts as well, or agrees on too little, does not outvote
+    kimi_bad = {"kimi-k3.1-pro": dict(kimi["kimi-k3.1-pro"], status_effect="block", n_agree=6,
+                                      fields=[bad])}
+    assert ra.check_cross_check(_cc([bad], n_agree=6, status_effect="block", extra=kimi_bad))[0]["status"] == "fail"
+    one = [dict(ONE_SIDED, path=f"values[Q{i}]") for i in range(6)]
+    kimi_low = {"kimi-k3.1-pro": dict(kimi["kimi-k3.1-pro"], status_effect="flag", n_compared=10,
+                                      n_agree=4, fields=one)}
+    assert ra.check_cross_check(_cc([bad], n_agree=6, status_effect="block", extra=kimi_low))[0]["status"] == "fail"
+
+
+def test_combined_verdict_majority():
+    from pharmacolib.pk import scholarv2 as v2
+    assert v2.majority_verdict(1, 1, 2) == "majority"
+    assert v2.majority_verdict(0, 1, 1) == "disputed"
+    assert v2.majority_verdict(1, 2, 3) == "disputed"
+    assert v2.majority_verdict(2, 0, 2) == "confirmed" and v2.majority_verdict(0, 0, 1) == "partial"
+    readers = {"gpt-oss-120b": {"status_effect": "block", "fields": [{"agreement": "mismatch"}]},
+               "kimi-k3.1-pro": {"status_effect": "elevate", "fields": []}}
+    assert v2.combine_readers(readers, "qwen3.8-27b")["verdict"] == "majority"
+
 # ── R3 ─────────────────────────────────────────────────────────────────────────
 def test_t1_not_run_when_the_paper_reports_nothing_to_compare():
     c = ra.check_replication({}, [], {}, 0.25)

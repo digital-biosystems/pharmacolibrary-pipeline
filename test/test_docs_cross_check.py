@@ -72,12 +72,16 @@ def test_a_second_reader_is_added_not_substituted():
     assert "1 of 2 readers agree" in md
 
 
-def test_one_disagreeing_reader_disputes_the_record():
-    """The most favourable verdict is never taken: an extra reader must not be a way to find
-    one that agrees."""
-    assert b._xc_combined(TWO_READERS)["verdict"] == "disputed"
-    assert "disputed" in b._xc_badge(TWO_READERS)
-    assert "1/2" in b._xc_badge(TWO_READERS)
+def test_one_disagreeing_reader_is_outvoted_by_one_that_agrees():
+    """Operator policy 2026-12-03: a reader that agrees, with the first reading, outvotes one
+    that contradicts ('majority'). Alone, or backed by a reader below the agreement threshold,
+    the contradiction still disputes the record."""
+    assert b._xc_combined(TWO_READERS)["verdict"] == "majority"
+    assert "majority" in b._xc_badge(TWO_READERS) and "1/2" in b._xc_badge(TWO_READERS)
+    low = {"readers": {**TWO_READERS["readers"], "gpt-oss:120b": {
+        "status_effect": "flag", "agreement_rate": 0.4, "n_compared": 10, "n_agree": 4, "fields": []}}}
+    assert b._xc_combined(low)["verdict"] == "disputed"
+    assert "disputed" in b._xc_badge(low)
 
 
 def test_confirmed_needs_every_reader():

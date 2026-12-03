@@ -155,7 +155,7 @@ STAGES = [
      "produced_by": "scholarv2.second_cross_check, review_params.second_cross_check_review",
      "key": "`<paper>` / `<paper>::<scenario>`",
      "fields": [("cross_check.reliability", "str", "", "confirmed | unconfirmed | unchecked", "single word every consumer reads"),
-                ("cross_check.combined", "dict", "", "verdict: confirmed|partial|disputed|unchecked", "verdict over DISTINCT reader models (n_readers), n_agree = readers that agree on everything, models = canonical model ids"),
+                ("cross_check.combined", "dict", "", "verdict: confirmed|majority|partial|disputed|unchecked", "verdict over DISTINCT reader models (n_readers), n_agree = readers that agree on everything, models = canonical model ids"),
                 ("cross_check.agreement_rate", "float", "0–1", "", "fraction of compared fields the newest reader agrees on"),
                 ("cross_check.primary_model / secondary_model", "str", "", "canonical id (`pk.model_ids`)", "the extraction model and the newest second reader"),
                 ("cross_check.readers", "dict", "", "key = canonical model id", "per reader: status_effect (elevate|flag|block|secondary_empty|…), agreement_rate, n_compared, n_agree, checked_at, backend (serving service), model_raw (spellings seen), fields (the disagreeing ones)"),
@@ -226,7 +226,7 @@ CHECK_DEFS = {
     "T3_": "review: construction — parameters covered, template matches topology, output is the measured compound, apparent parameters not double-corrected, rate constants converted, plausibility",
     "T4_defaults": "PD review: parameters left at convention defaults",
     "T6_deviations": "review: every deviation of the built model from the extracted record is documented and quantified",
-    "X1_cross_check": "review: a second reader model does not contradict the extraction. skipped: no reader answered; fail: a reader contradicts a value (still different after numeric normalisation) or the lowest reader's agreement (agreeing / compared fields) is below `xcheck_min_agreement` (0.5); pass: at least one reader answered, none contradicts, agreement reaches the threshold. A field only one reader extracted lowers the agreement but is not a contradiction. `obtained` reads: verdict; agreement (agreeing of compared fields, fields extracted by one reader only); readers without a contradiction of readers (models)",
+    "X1_cross_check": "review: a second reader model does not contradict the extraction. skipped: no reader answered; fail: a reader contradicts a value (still different after numeric normalisation) and fewer readers back the first reading than contradict it, or the lowest reader's agreement (agreeing / compared fields) is below `xcheck_min_agreement` (0.5); pass: at least one reader answered, none contradicts, agreement reaches the threshold. pass (majority): readers contradict, but at least as many back the first reading (no contradiction, agreement at the threshold) and outvote them. A field only one reader extracted lowers the agreement but is not a contradiction. `obtained` reads: verdict; agreement (agreeing of compared fields, fields extracted by one reader only); readers without a contradiction of readers (models)",
     "B4_": "biomarker-turnover review: steady state and effect checks",
     "P": "PD sweep review: baseline, plateau, equilibration, direction, positivity, driver and response dimension (P1…P12)",
     "G": "PGx validate: reference, target existence, mechanism, direction, phenotype map and completeness, round trip, safety, θ dimension (G1…G9)",
@@ -297,7 +297,7 @@ def table_columns(collector=None) -> dict:
         "final_label": "public wording of final_status",
         "record_key": "the website's id of the record this row belongs to: popPK `paper::scenario`, PD `paper::response`, PGx one id per paper and gene (a gene's effects are one record); empty for a row the website does not list on its own (a phenotype supplement is shown on its model's record)",
         "counted": "1 when the website counts this row as a record: it has a record_key and its final_status is not Rejected and has a public wording (PGx evidence_only, guideline_estimate, a record without a status are not counted); a row with an empty record_key is a phenotype supplement (a genotype scenario shown on its model's record) and is never counted, whatever its status. The headline counts in RELEASE.json `numbers` are the distinct (drug, domain, record_key) with counted = 1",
-        "xcheck_verdict": "combined cross-check verdict: confirmed | partial | disputed | unchecked",
+        "xcheck_verdict": "combined cross-check verdict: confirmed | majority (a contradicting reader outvoted) | partial | disputed | unchecked",
         "xcheck_agreement_rate": "0–1", "xcheck_n_readers": "distinct second-reader models",
         "xcheck_models": "canonical ids, ';'-separated",
         "value_verbatim": "value as printed", "unit_verbatim": "unit as printed",
@@ -338,6 +338,9 @@ def build() -> dict:
             "needs_review cap": "a record whose cross-check is 'disputed', or whose agreement is below "
                                 "`xcheck_min_agreement` (config/thresholds.yaml, 0.5), is at most needs_review "
                                 "(X1_cross_check)",
+            "majority vote": "a reader that contradicts the first reading is outvoted when at least as many "
+                             "other readers back it (no contradiction, agreement at the threshold): the "
+                             "cross-check is then 'majority' and passes X1",
             "reproduces needs a comparison": "curated_candidate / accepted_with_caveats only with a passed T1 "
                                              "replication check against a numeric value the paper reported; "
                                              "otherwise simulated",
