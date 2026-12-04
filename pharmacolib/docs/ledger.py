@@ -914,10 +914,11 @@ def _tiles(rows: list[dict], docs_dir: Path | None = None) -> str:
     # which described neither figure above it.
     ext = T("papers_extracted")                    # papers with >=1 extracted record
     tiles = [
-        ("Papers: all · relevant · extracted", f"{T('papers'):,} · {rel:,} · {ext:,}",
+        ("Ledger drugs' papers: all · relevant · extracted", f"{T('papers'):,} · {rel:,} · {ext:,}",
          f"Extracted: {100 * ext / max(T('papers'), 1):.0f}% of all · "
-         f"{100 * ext / max(rel, 1):.0f}% of relevant · before review"),
-        ("Full text (papers)", f"{full:,}", f"{T('abstract_only'):,} abstract-only papers"),
+         f"{100 * ext / max(rel, 1):.0f}% of relevant · before review · a paper once per drug"),
+        ("Ledger drugs' full text (papers)", f"{full:,}",
+         f"{T('abstract_only'):,} abstract-only papers"),
         ("Full-text sources (papers)", f"{T('grobid'):,} · {T('jats'):,}",
          "GROBID-parsed PDFs · publisher JATS XML"),
         ("LLM tokens", f"{T('tokens_in') / 1e6:.1f}M input",
@@ -962,6 +963,17 @@ def _tiles(rows: list[dict], docs_dir: Path | None = None) -> str:
          "Extracted records in the toxin store: toxicokinetics · toxicodynamics · toxicogenomics, "
          "in "
          + " · ".join(f"{tr[k]['toxins']:,}" for k in ("tk", "td", "tgx")) + " toxins"))
+    # the whole knowledge base's literature, unique papers (the rows above reach only the panels
+    # and run groups); only with a docs dir, as it walks every folder
+    if docs_dir is not None:
+        try:
+            from pharmacolib.docs import literature
+            from pharmacolib.docs.build_set import live_numbers
+            rec = ((live_numbers(docs_dir) or {}).get("total") or {}).get("papers")
+            for i, t in enumerate(literature.tiles(literature.census(), rec)):
+                tiles.insert(2 + i, t)
+        except Exception as e:                   # noqa: BLE001 — a tile, not the page
+            print(f"{_ts()} ledger: literature tiles skipped ({type(e).__name__}: {e})")
     tiles += _model_tiles(docs_dir)
     # a tile is (label, value, sub-line) or, with a bar under the value, (…, bar html)
     return ('<div class="tiles">'
@@ -1273,8 +1285,16 @@ _NOTES = """
   cross-check readers and adjudication calls in the reported run. These are run totals, not lifetime usage.
 - **Baseline comparison:** change relative to the model's first periodic benchmark run
   (`scripts/eval/benchmark-periodic.sh`); within ±0.03 F1 it is run-to-run noise.
-- **Papers: all · relevant · extracted:** indexed papers · papers retained by at least one
-  domain's relevance assessment · papers that gave at least one extracted popPK, PD or PGx
+- **Literature: papers · relevant · in a record (unique):** every paper fetched for a drug or
+  a toxin, irrelevant ones included, counted once by DOI (else PMID) · papers relevant to at
+  least one domain · papers behind a record counted after review. Counted over the whole
+  knowledge base (`docs/literature.py`, also in `data/literature.json`).
+- **Literature: abstracts · PDFs · full texts (unique):** of those papers, the ones with an
+  abstract · a downloaded PDF · text extracted from it; below, the unique PMIDs the PubMed
+  searches returned.
+- **Ledger drugs' papers: all · relevant · extracted:** over the drugs listed in this ledger
+  (panels and run groups), a paper once per drug: indexed papers · papers retained by at least
+  one domain's relevance assessment · papers that gave at least one extracted popPK, PD or PGx
   record; below, the extracted papers as a share of all and of relevant papers.
 - **Wanted PDFs · expected extracted:** papers whose full text is requested · how many of
   them are expected to give at least one extracted record, assuming the extracted share of

@@ -82,8 +82,9 @@ def test_papers_and_wanted_tiles_share_the_extracted_ratio(monkeypatch):
     monkeypatch.setattr(ledger, "store_coverage", lambda root: {"read": 0, "extracted": 0})
     tiles = ledger._tiles([{"drug": "a", "papers": 1000, "relevant": 140,
                             "papers_extracted": 35}])
-    assert ('<i>Papers: all · relevant · extracted</i><b>1,000 · 140 · 35</b>'
-            '<em>Extracted: 4% of all · 25% of relevant · before review</em>') in tiles
+    assert ('<i>Ledger drugs&#x27; papers: all · relevant · extracted</i><b>1,000 · 140 · 35</b>'
+            '<em>Extracted: 4% of all · 25% of relevant · before review · a paper once per drug'
+            '</em>') in tiles
     assert ('<i>Wanted PDFs · expected extracted</i><b>13,839 · ~3,460</b>'
             '<em>At the extracted share of relevant papers (25%)</em>') in tiles
     assert "10,104" not in tiles and "37%" not in tiles

@@ -394,6 +394,22 @@ def _scholar_table(docs_dir: Path, scholar: dict | None, library: dict | None) -
     return "\n".join(t) + "\n\n"
 
 
+def _literature_section(docs_dir: Path) -> str:
+    """'Literature screened': every paper the pipeline fetched, relevant or not (docs.literature),
+    with the papers behind the counted records as the last row; the counts also go to
+    data/literature.json."""
+    from pharmacolib.docs import literature
+    try:
+        c = literature.census()
+        literature.write(docs_dir, c)
+        live = live_numbers(docs_dir) or {}
+        rec = {s: (live.get(s) or {}).get("papers") for s in ("drugs", "toxins", "total")}
+        return literature.about_section(c, rec)
+    except Exception as e:                       # noqa: BLE001 — a section, not the page
+        print(f"{_ts()} docs_set: literature section skipped ({type(e).__name__}: {e})")
+        return ""
+
+
 def _agents_section(ms: dict) -> str:
     """'Validation by agent': the scholar's, engineer's and reviewer's counts and the rules
     behind their failures, summed over the index entries (docs.agent_funnel)."""
@@ -457,6 +473,7 @@ def _write_pipeline(docs_dir: Path, tiles: str, *, force: bool, written: list,
             "with the paper's reported values. Parameter estimates keep the paper's labels "
             "and units.\n\n"
             + _numbers_section(docs_dir)
+            + _literature_section(docs_dir)
             + _agents_section(ms) +
             "<details>\n<summary>Pipeline output before review (scholar tiles and corpus cards)"
             "</summary>\n\n"
