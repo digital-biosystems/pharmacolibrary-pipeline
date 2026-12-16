@@ -1227,8 +1227,15 @@ def main() -> None:
     ap.add_argument("--no-ledger", action="store_true",
                     help="skip the extraction ledger on the index page")
     ap.add_argument("--docs-dir", type=Path,
-                    help="site output directory (default: paths.docs_dir(), i.e. "
-                         "../pharmacolibrary-docs or $PHARMACOLIB_DOCS_DIR)")
+                    help="site output directory (default: paths.docs_dir(): "
+                         "../pharmacolibrary-docs for the public profile, "
+                         "../pharmacolibrary-docs-local for the local one, or "
+                         "$PHARMACOLIB_DOCS_DIR)")
+    ap.add_argument("--profile", choices=("public", "local"), default=None,
+                    help="publish profile (default: $PHARMACOLIB_PROFILE, else public). public "
+                         "leaves out what may not be redistributed (DrugBank's full database, "
+                         "abstracts without an open licence); local writes everything, for "
+                         "the unpublished local site (pharmacolib.publish_profile)")
     ap.add_argument("--kb-dir", type=Path, default=None,
                     help="KB root (default: environment/local project setting)")
     ap.add_argument("--force", action="store_true", help="rewrite regardless of content hash")
@@ -1259,13 +1266,19 @@ def main() -> None:
                     help="worker processes for the drug pages (default: "
                          "$PHARMACOLIB_DOCS_JOBS, else min(6, CPUs)); 1 renders serially")
     args = ap.parse_args()
+    from pharmacolib import publish_profile as _pp
+    _pp.set_profile(args.profile)
+    if args.docs_dir:
+        _pp.check_docs_dir(args.docs_dir)
     if args.index_only:
         refresh_index_models(docs_dir=args.docs_dir, kb_dir=args.kb_dir, limit=args.limit)
         if not args.no_aggregates:
             build_aggregates(docs_dir=args.docs_dir, force=args.force)
+            _public_check(args.docs_dir)
         return
     if args.aggregates_only:
         build_aggregates(docs_dir=args.docs_dir, force=args.force)
+        _public_check(args.docs_dir)
         return
     build_docs_set(ledger=not args.no_ledger, only_with_results=not args.all_drugs,
                    source=args.source, docs_dir=args.docs_dir, kb_dir=args.kb_dir,
@@ -1273,6 +1286,26 @@ def main() -> None:
                    start_index=args.start_index, clean=args.clean,
                    pages_only=args.pages_only, aggregates=not args.no_aggregates,
                    jobs=args.jobs)
+    if not args.pages_only and not args.no_aggregates:
+        _public_check(args.docs_dir)
+
+
+def _public_check(docs_dir: Path | None) -> None:
+    """After the site-wide pages of a PUBLIC build: fail the run when the written site holds
+    anything the public build may not publish (docs.public_check). A local build is not
+    checked."""
+    from pharmacolib import publish_profile as pp
+    if not pp.is_public():
+        return
+    from pharmacolib.docs import public_check
+    docs = Path(docs_dir) if docs_dir else paths.docs_dir()
+    problems = public_check.check(docs)
+    for p in problems:
+        print(f"{_ts()} docs_set: public check: {p}")
+    if problems:
+        raise SystemExit(f"{_ts()} docs_set: the public site {docs} holds {len(problems)} kind(s) "
+                         "of content it may not publish (see above)")
+    print(f"{_ts()} docs_set: public check OK")
 
 
 if __name__ == "__main__":

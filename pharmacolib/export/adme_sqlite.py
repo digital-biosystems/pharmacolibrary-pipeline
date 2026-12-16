@@ -335,7 +335,12 @@ def clinpgx_evidence(name_slug: dict, pa_slug: dict) -> dict:
 
 def build(out_path: Path, *, harvest: dict | None = None) -> dict:
     """Write the database. Returns counts + 'changed'."""
+    from pharmacolib import publish_profile as pp
     h = harvest if harvest is not None else adme.harvest_drugbank()
+    # the public build carries no DrugBank actor or ADME-text row, and no DrugBank product
+    # names among the picker's synonyms (publish_profile)
+    h = adme.published(h)
+    name_keys = ("synonyms", "brands") if pp.drugbank_allowed() else ("synonyms",)
     tmp = Path(tempfile.mkdtemp()) / "adme.sqlite"
     conn = sqlite3.connect(tmp)
     conn.execute("PRAGMA page_size = 4096")
@@ -397,7 +402,7 @@ def build(out_path: Path, *, harvest: dict | None = None) -> dict:
         # them IUPAC strings and salt/brand variants of the generic name — 12 MB of file for
         # an autocomplete nobody types into.
         if (rec and rec["actors"]) or has or slug in cx:
-            syns = {str(x).strip() for k in ("synonyms", "brands") for x in (m.get(k) or [])}
+            syns = {str(x).strip() for k in name_keys for x in (m.get(k) or [])}
             keep = sorted(x for x in syns if _picker_worthy(x, name))[:6]
             for s in keep:
                 conn.execute("INSERT INTO adme_synonym VALUES (?,?)", (slug, s))

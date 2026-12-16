@@ -24,6 +24,9 @@ WHAT IS IN IT (only for the drugs the query database holds)
     clinical   ClinPGx clinical annotations, evidence level 1A-2B, with the per-genotype text
     abstract   the abstract of every paper an extracted record came from (PubMed)
 
+The public build (pharmacolib.publish_profile) leaves out the drugbank passages and every
+abstract whose licence does not allow it to be republished; the local build keeps them.
+
 Each passage carries its drug, source, URL and licence, so the page can cite what the model
 was shown. `passage_fts` is an FTS4 index (porter stemming) over title and text: the site's
 sql.js build has FTS3/4 but not FTS5, so ranking (BM25) is computed in the page from
@@ -243,8 +246,15 @@ def build(out_path: Path, kb_db: Path) -> dict:
     st = {"drugbank": 0, "guideline": 0, "clinical": 0, "abstract": 0}
     rows: list[tuple] = []
 
+    from pharmacolib import publish_profile as pp
+    # The public build carries no DrugBank prose, and only abstracts whose licence allows
+    # them to be republished (publish_profile); the local build carries everything.
+    with_drugbank = pp.drugbank_allowed()
+    st["abstract_withheld"] = 0
     drugs = kb.execute("SELECT slug, generic_name FROM drug ORDER BY slug").fetchall()
     for slug, name in drugs:
+        if not with_drugbank:
+            break
         d = dirs.get(slug)
         db = _yaml(d / "sources" / "drugbank.yaml") if d else {}
         if d and (d / "sources" / "drugbank.xml").is_file():
@@ -271,6 +281,9 @@ def build(out_path: Path, kb_db: Path) -> dict:
         meta = _yaml(d / "papers" / f"{stem}_metadata.yaml") if d else {}
         abstract = _clean(meta.get("abstract"))
         if len(abstract) < 80:
+            continue
+        if not pp.abstract_allowed(lic):
+            st["abstract_withheld"] += 1
             continue
         cite = f"{stem.replace('_', ' ')}" + (f", PMID {pmid}" if pmid else "")
         url = (f"https://pubmed.ncbi.nlm.nih.gov/{pmid}" if pmid

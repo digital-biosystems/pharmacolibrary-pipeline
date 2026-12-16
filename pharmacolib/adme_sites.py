@@ -388,6 +388,14 @@ def text_sites(text: str, process: str) -> list[dict]:
             if x.get("tissue") in TEXT_TISSUES]
 
 
+def published(harvest: dict) -> dict:
+    """The part of a DrugBank harvest a build may publish: all of it in the local build, none
+    of it in the public one (pharmacolib.publish_profile). Pass the result as harvest= to
+    drug_sites() and the matrices: an empty harvest leaves only the paper-derived PGx rows."""
+    from pharmacolib import publish_profile as pp
+    return harvest if pp.drugbank_allowed() else {}
+
+
 def drug_sites(drug: str, *, harvest: dict | None = None) -> list[dict]:
     """Every (process, tissue, actor, role, evidence) row for one KB drug.
 

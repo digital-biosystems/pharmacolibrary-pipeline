@@ -42,6 +42,13 @@ def _write(path, data):
                     encoding="utf-8")
 
 
+@pytest.fixture(autouse=True)
+def _local_profile(monkeypatch):
+    """These tests cover everything the graph can hold: the local build (publish_profile).
+    test_public_graph_holds_no_drugbank covers the public one."""
+    monkeypatch.setenv("PHARMACOLIB_PROFILE", "local")
+
+
 @pytest.fixture
 def drug_dir(tmp_path):
     d = tmp_path / "drugs" / "drug_testvaptan"
@@ -293,6 +300,14 @@ def test_drugbank_prose_hangs_off_the_drug_and_backs_its_claim(rich):
     assert moa["url"] == "https://go.drugbank.com/drugs/DB00000"
     assert rich["claim_text"] == [{"a": "drug_testvaptan|about|0", "b": by["mechanism_of_action"]["key"],
                                    "props": {"field": "mechanism_of_action"}}]
+
+
+def test_public_graph_holds_no_drugbank(rich, drug_dir, monkeypatch):
+    monkeypatch.setenv("PHARMACOLIB_PROFILE", "public")
+    pub = gs.collect(drug_dir)
+    assert pub["drug_chunks"] == [] and pub["claim_text"] == []
+    assert pub["claims"] == [] and pub["categories"] == []      # the claim rested on DrugBank
+    assert pub["drug"].get("groups") is None and pub["drug"]["drugbank_id"] == "DB00000"
 
 
 def test_clinpgx_guideline_and_strong_clinical_annotations_only(rich):

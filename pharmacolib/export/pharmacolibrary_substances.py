@@ -339,7 +339,7 @@ def _doc(s: dict) -> str:
     if s.get("logP") is not None:
         rows.append(("logP", f"{s['logP']:.3g} ({esc(s.get('logP_source') or '')})"))
     t = "".join(f"<tr><td>{k}:</td><td>{v}</td></tr>" for k, v in rows)
-    a = drug_about.about(s["dir"]) if s.get("dir") else {}
+    a = drug_about.published_about(s["dir"]) if s.get("dir") else {}
     about = ""
     if a.get("text"):
         _, lab = drug_about.label_line(a)

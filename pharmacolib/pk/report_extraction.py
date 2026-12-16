@@ -565,8 +565,11 @@ def _eu_fields(drug_dir) -> dict:
     """EMA/DrugBank marketing verdict for the drug, or empty when it cannot be read."""
     try:
         from pharmacolib.eu_status import classify
+        from pharmacolib import publish_profile as pp
         v = classify(drug_dir)
-        return {"eu_status": v["eu_status"], "drugbank_groups": v["drugbank_groups"]}
+        # DrugBank's groups (withdrawn, investigational, illicit) only in the local build
+        groups = v["drugbank_groups"] if pp.drugbank_allowed() else []
+        return {"eu_status": v["eu_status"], "drugbank_groups": groups}
     except Exception:
         return {"eu_status": None, "drugbank_groups": []}
 

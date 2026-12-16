@@ -178,9 +178,15 @@ RAW_INPUTS = raw_inputs_root()
 
 def docs_dir() -> Path:
     """Where the rendered site is written. PHARMACOLIB_DOCS_DIR overrides; read dynamically so
-    it can be set per run (or pointed at a scratch tree for a test build)."""
+    it can be set per run (or pointed at a scratch tree for a test build).
+
+    The default follows the publish profile (pharmacolib.publish_profile): the public build
+    goes to ../pharmacolibrary-docs, the local one to ../pharmacolibrary-docs-local. A folder
+    marked for the other profile is refused."""
+    from pharmacolib import publish_profile as pp
     env = os.environ.get("PHARMACOLIB_DOCS_DIR")
-    return Path(env).expanduser() if env else REPO_ROOT.parent / "pharmacolibrary-docs"
+    d = Path(env).expanduser() if env else REPO_ROOT.parent / pp.default_docs_name()
+    return pp.check_docs_dir(d)
 
 
 def _active_drug_roots() -> tuple[Path, Path]:

@@ -355,7 +355,7 @@ def _docs_page(d: Path, mid: str) -> str | None:
 
 
 def _about(d: Path, sub_path: str | None) -> str:
-    e = drug_about.about(d)
+    e = drug_about.published_about(d)
     out = ""
     if e.get("text"):
         _, lab = drug_about.label_line(e)
@@ -452,7 +452,7 @@ def card(d: Path, kind: str, mid: str, text: str, rec: dict, key: str, status: s
     stem = key.split("::")[0]
     cit, short = _paper(d, stem)
     tpl = _template(text)
-    m = drug_about.about(d)
+    m = drug_about.published_about(d)
     name = m.get("drug") or name or paths.entity_name(d).replace("_", " ")
     page = _docs_page(d, mid)
     rows = [("name", esc(name))] + ([("ATC code", esc(atc))] if atc else []) + [

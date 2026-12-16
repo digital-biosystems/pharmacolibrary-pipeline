@@ -771,7 +771,10 @@ def _render_identity(a: Artifacts, slug: str) -> str:
                  + (f" ({_txt(m.get('molecular_formula'))})" if m.get("molecular_formula") else "")
                  + " — DrugBank")
     groups = db.get("groups") or []
-    if not (_is_toxin(a) and not groups):        # DrugBank status groups: a drug's, not a toxin's
+    from pharmacolib import publish_profile as _pp
+    # DrugBank status groups: a drug's, not a toxin's; from DrugBank's full database, so not
+    # in the public build (publish_profile)
+    if _pp.drugbank_allowed() and not (_is_toxin(a) and not groups):
         L.append(f"- **groups:** {_txt(', '.join(map(str, groups))) if groups else 'not captured'}")
     L.append("")
     return "\n".join(L)
@@ -800,7 +803,9 @@ def _render_about(a: Artifacts) -> str:
     if body:
         return f"## About\n\n{body}"
     db = a.drugbank
-    if not any(_prose(db.get(k)) for k in ("description", "indication")):
+    from pharmacolib import publish_profile as _pp
+    # DrugBank's own prose only in the local build; the public one falls back to the wiki
+    if not _pp.drugbank_allowed() or not any(_prose(db.get(k)) for k in ("description", "indication")):
         return _render_wiki_about(a)
     L = ["## About", ""]
     for field, title in (("description", "Description"), ("indication", "Indication")):
@@ -2066,6 +2071,8 @@ def _render_sites_section(a: Artifacts, slug: str) -> str:
     h = _adme_harvest()
     if not h:
         return ""
+    # the public build shows only the paper-derived PGx rows (publish_profile)
+    h = _adme.published(h)
     try:
         rows = _adme.drug_sites(_slug(slug), harvest=h)
     except Exception:
@@ -2087,8 +2094,10 @@ def _render_sites_section(a: Artifacts, slug: str) -> str:
     unmapped = sorted({f"{r['actor']} ({r['role']})" for r in rows if r.get("actor") and not r.get("tissue")})
     order = {p: i for i, p in enumerate(_adme.PROCESSES)}
     tier = {3: "DrugBank actor", 2: "PGx paper", 1: "DrugBank ADME"}
+    lead = ("Tissue mappings from DrugBank molecular actors and paper-derived PGx genes. "
+            if h else "Tissue mappings from paper-derived PGx genes. ")
     L = ["## ADME sites", "",
-         f"Tissue mappings from DrugBank molecular actors and paper-derived PGx genes. "
+         lead +
          f"Compare drugs in [Sites & interactions](sites?drugs={_txt(_slug(slug))}).", "",
          "| process | tissue | actors (role) | evidence |", "|---|---|---|---|"]
     for (proc, tissue), g in sorted(agg.items(), key=lambda kv: (order.get(kv[0][0], 99), kv[0][1])):
@@ -5333,8 +5342,15 @@ def main():
     ap.add_argument("--source",
                     help="render a drug set (all|dbs|dph|ddd|pgx|pgx_only|atc|combinations)")
     ap.add_argument("--docs-dir", type=Path,
-                    help="site output directory (default: paths.docs_dir(), i.e. "
-                         "../pharmacolibrary-docs or $PHARMACOLIB_DOCS_DIR)")
+                    help="site output directory (default: paths.docs_dir(): "
+                         "../pharmacolibrary-docs for the public profile, "
+                         "../pharmacolibrary-docs-local for the local one, or "
+                         "$PHARMACOLIB_DOCS_DIR)")
+    ap.add_argument("--profile", choices=("public", "local"), default=None,
+                    help="publish profile (default: $PHARMACOLIB_PROFILE, else public). public "
+                         "leaves out what may not be redistributed (DrugBank's full database, "
+                         "abstracts without an open licence); local writes everything, for "
+                         "the unpublished local site (pharmacolib.publish_profile)")
     ap.add_argument("--kb-dir", type=Path, default=None,
                     help="KB root (default: environment/local project setting)")
     ap.add_argument("--force", action="store_true", help="rewrite regardless of content hash")
@@ -5344,6 +5360,10 @@ def main():
                     help="remove toxin_<slug>/ cards whose slug is not in the toxin store "
                          "(drug pages a toxin-mode build wrote under a toxin name)")
     args = ap.parse_args()
+    from pharmacolib import publish_profile as _pp
+    _pp.set_profile(args.profile)
+    if args.docs_dir:
+        _pp.check_docs_dir(args.docs_dir)
 
     if args.purge_misrouted_toxins:
         gone = purge_misrouted_toxin_pages(docs_dir=args.docs_dir, kb_dir=args.kb_dir)

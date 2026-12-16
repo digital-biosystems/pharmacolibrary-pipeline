@@ -739,6 +739,11 @@ def collect(drug_dir: Path) -> dict:
     man = paths.load_manifest(d)
     rows = sqlite_export.drug_rows(d) or {"records": []}
     name = man.get("generic_name") or man.get("common_name") or paths.entity_name(d)
+    from pharmacolib import publish_profile as pp
+    # The public build holds nothing from DrugBank's full database: no product names other
+    # than EMA's, categories, groups, molecule type, prose passages or about-sentences
+    # resting on DrugBank facts (publish_profile). The local build holds everything.
+    with_drugbank = pp.drugbank_allowed()
     g: dict = {k: [] for k in (
         "atc", "categories", "papers", "tables", "chunks", "chunk_tables", "compounds",
         "records", "parameters", "qcodes", "evidence", "reported_in", "checks", "genes",
@@ -749,14 +754,15 @@ def collect(drug_dir: Path) -> dict:
     g["slug"] = slug
     g["drug"] = _clean({
         "slug": slug, "generic_name": name, "is_toxin": slug.startswith("toxin_"),
-        "atc_codes": man.get("atc_codes"), "brands": (man.get("brands") or [])[:30],
+        "atc_codes": man.get("atc_codes"), "brands": sqlite_export._published_brands(man, d)[:30],
         "synonyms": (man.get("synonyms") or [])[:30],
         "drugbank_id": man.get("drugbank_id"), "chembl_id": man.get("chembl_id"),
         "pubchem_cid": man.get("pubchem_compound_id"), "unii": man.get("unii"),
         "rxcui": man.get("rxcui"), "kegg_id": man.get("kegg_drug_id"),
         "inchikey": man.get("inchikey"), "smiles": man.get("smiles"),
         "formula": man.get("molecular_formula"), "molecular_weight": _num(man.get("molecular_weight")),
-        "molecule_type": man.get("molecule_type"), "groups": man.get("drugbank_groups"),
+        "molecule_type": man.get("molecule_type") if with_drugbank else None,
+        "groups": man.get("drugbank_groups") if with_drugbank else None,
         "eu_status": man.get("eu_status"), "ema_products": man.get("ema_product_numbers")})
     paper = _Paper(g, slug, pdir, edir)
 
@@ -768,8 +774,10 @@ def collect(drug_dir: Path) -> dict:
                 atc_seen.add(row["code"])
                 g["atc"].append(row)
     g["atc_codes"] = [str(c) for c in man.get("atc_codes") or []]
-    g["categories"] = sorted({str(c) for c in man.get("categories") or [] if c})
-    about = _yaml(d / "sources" / "about_llm.yaml")
+    g["categories"] = (sorted({str(c) for c in man.get("categories") or [] if c})
+                       if with_drugbank else [])
+    from pharmacolib import drug_about
+    about = drug_about.published_about(d)
     for i, s in enumerate(about.get("sentences") or []):
         if not isinstance(s, dict) or not s.get("text"):
             continue
@@ -786,8 +794,8 @@ def collect(drug_dir: Path) -> dict:
 
     # DrugBank's prose about the drug, as export.knowledge_sqlite cuts it into passages; an
     # about-sentence based on a DrugBank field points at that field's passages
-    db = ksql._yaml(d / "sources" / "drugbank.yaml")
-    if (d / "sources" / "drugbank.xml").is_file():
+    db = ksql._yaml(d / "sources" / "drugbank.yaml") if with_drugbank else {}
+    if with_drugbank and (d / "sources" / "drugbank.xml").is_file():
         db = {**db, **ksql._drugbank_xml(d / "sources" / "drugbank.xml")}
     dbid = db.get("drugbank_id") or man.get("drugbank_id")
     by_field: dict[str, list[str]] = {}

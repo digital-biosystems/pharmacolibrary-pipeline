@@ -153,6 +153,18 @@ DOMAIN_FILES = {"pk": "_interpretv2.yaml", "pd": "_interpretpd.yaml", "pgx": "_i
 VALIDATE_FILES = {"pk": "_validatev2.yaml", "pd": "_validatepd.yaml", "pgx": "_validatepgx.yaml"}
 
 
+def _published_brands(man: dict, d: Path) -> list:
+    """The brand names this build may publish. DrugBank's product names come from its full
+    database: the public build keeps only those that are EMA medicine names, as the Zenodo
+    dataset does (zenodo_pack.clean_manifest); the local build keeps them all."""
+    from pharmacolib import publish_profile as pp
+    brands = list(man.get("brands") or [])
+    if pp.drugbank_allowed() or not brands or d.name.startswith("toxin_"):
+        return brands
+    from pharmacolib.export import zenodo_pack
+    return list(zenodo_pack.clean_manifest(man, d).get("brands") or [])
+
+
 def _gene(g) -> str | None:
     """The gene symbol, without the debris of a PGx screen answer that arrived as a Python
     dict and was split on its commas ("{'CYP2D6" — three records in 2026-10)."""
@@ -402,7 +414,7 @@ def drug_rows(d: Path, files: dict | None = None, manifest: dict | None = None,
             "is_toxin": 1 if slug.startswith("toxin_") else 0}
     aliases = []
     for kind, names in (("synonym", man.get("synonyms") or []),
-                        ("brand", (man.get("brands") or [])[:30])):
+                        ("brand", _published_brands(man, d)[:30])):
         for a in names:
             a = re.sub(r"\s+", " ", str(a or "")).strip().lower()
             # salt forms ('clopidogrel (as besilate)') and the generic name itself add nothing

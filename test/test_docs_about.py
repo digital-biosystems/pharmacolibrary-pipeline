@@ -10,6 +10,22 @@ from pharmacolib.inputs import wiki_about
 
 
 class AboutTest(unittest.TestCase):
+    def setUp(self):
+        # DrugBank's prose is shown in the local build only (publish_profile);
+        # test_public_build_never_shows_drugbank_prose covers the public one
+        env = patch.dict("os.environ", {"PHARMACOLIB_PROFILE": "local"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_public_build_never_shows_drugbank_prose(self):
+        with patch.dict("os.environ", {"PHARMACOLIB_PROFILE": "public"}):
+            text = _render_about(self.artifact(
+                drugbank={"drugbank_id": "DB19150", "description": "Source text"},
+                wikipedia={"title": "Arketamine", "extract": "Wiki text."}))
+        self.assertNotIn("Source text", text)
+        self.assertNotIn("go.drugbank.com", text)
+        self.assertIn("Wikipedia", text)
+
     def artifact(self, **changes):
         values = dict(manifest={"generic_name": "Arketamine", "atc_codes": []},
                       drugbank={}, wikipedia={}, wikidata={})

@@ -493,6 +493,41 @@ def about(d: Path) -> dict:
     return _load(Path(d) / "sources" / ABOUT_FILE)
 
 
+# Facts that come from DrugBank's full database (facts_for, about_facts.sheet): its prose
+# fields (older entries cite them as 'drugbank.<field>'), the products' routes and dosage
+# forms, the oral-absorption flag read from its absorption text, and its status groups. A sentence resting on any of them is left out of the public build.
+DRUGBANK_FACTS = frozenset({"drugbank", "administration", "oral_absorption", "drugbank_status_groups",
+                            "absence_of_administration", "absence_of_administration_field",
+                            "facts_empty_administration"})
+DRUGBANK_SOURCE = "DrugBank routes and dosage forms"
+
+
+def published_about(d: Path) -> dict:
+    """about(), as this build may publish it (pharmacolib.publish_profile).
+
+    The local build gets the cached entry unchanged. The public build drops every sentence
+    whose basis names a DrugBank fact (DRUGBANK_FACTS) and DrugBank from the sources; an
+    entry without per-sentence bases that used DrugBank is dropped whole. Use this, not
+    about(), for anything written to the site or the Modelica library."""
+    from pharmacolib import publish_profile as pp
+    e = about(d)
+    if not e or pp.drugbank_allowed():
+        return e
+    srcs = list(e.get("sources") or [])
+    sents = e.get("sentences")
+    if not isinstance(sents, list):
+        return {} if DRUGBANK_SOURCE in srcs else e
+    kept = [s for s in sents
+            if not ({str(b).split(".")[0] for b in (s.get("basis") or [])} & DRUGBANK_FACTS)]
+    if len(kept) == len(sents) and DRUGBANK_SOURCE not in srcs:
+        return e
+    out = dict(e)
+    out["sentences"] = kept
+    out["text"] = " ".join(str(s.get("text") or "") for s in kept).strip()
+    out["sources"] = [x for x in srcs if x != DRUGBANK_SOURCE]
+    return out
+
+
 _PLAIN_SOURCES = {"DrugBank routes and dosage forms": "DrugBank's routes and dosage forms",
                   "WHO ATC classification": "the WHO ATC classification",
                   "EMA medicines list": "the EMA medicines list",
@@ -535,7 +570,7 @@ def label_line(entry: dict) -> tuple[str, str]:
 
 
 def markdown(d: Path) -> str:
-    e = about(d)
+    e = published_about(d)
     if not e.get("text"):
         return ""
     md, _ = label_line(e)
@@ -548,7 +583,7 @@ _BEGIN, _END = "<!-- drug-about -->", "<!-- /drug-about -->"
 def html_block(d: Path) -> str:
     """The About block for a Modelica Documentation(info=…) string: quotes as entities, so it
     can sit inside the Modelica string literal unescaped."""
-    e = about(d)
+    e = published_about(d)
     if not e.get("text"):
         return ""
     esc = lambda s: (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

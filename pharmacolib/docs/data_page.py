@@ -58,12 +58,14 @@ Neither licence covers third-party material, which keeps its owners' terms:
 - **Third-party software** on the site is listed with its licence in
   [`THIRD_PARTY_NOTICES.md`]({_SITE_REPO}/THIRD_PARTY_NOTICES.md).
   The simulation templates (FMU and WebAssembly) are GPL-3.0.
-- **Third-party tables in the ADME database** (the database behind
-  [Sites & interactions](#/sites)): the DrugBank actor rows and ADME body sites are under
-  DrugBank's own terms and are not licensed here for reuse; the ClinPGx rows and the guideline
-  recommendations are CC BY-SA 4.0. `LICENSE`, section 3d, names the tables.
+- **Third-party data in the site's databases**: the ClinPGx rows and guideline
+  recommendations (behind [Sites & interactions](#/sites) and the Query chat) are CC BY-SA
+  4.0; the paper abstracts the Query chat reads each keep their own licence (Creative Commons
+  or public domain only). `LICENSE`, section 3d, names them.
+- **DrugBank**: the site uses only DrugBank's CC0 open data (identifiers, names, synonyms,
+  molar masses and formulas of its structures), nothing from its full database.
 - **Other third-party data** is used under the terms its source sets, as noted where it
-  appears: Wikipedia excerpts (CC BY-SA 4.0), DrugBank, EMA medicine information, T3DB (free
+  appears: Wikipedia excerpts (CC BY-SA 4.0), EMA medicine information, T3DB (free
   for non-commercial use with attribution), ClinPGx/PharmGKB, CPIC and DPWG guidelines,
   PubMed and Crossref metadata, and text or figures from papers (each under its paper's
   licence).
