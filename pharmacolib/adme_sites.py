@@ -512,9 +512,11 @@ def tissue_matrix(drugs: list[str], *, harvest: dict | None = None, processes=PR
 
 
 # evidence whose role (substrate / inhibitor / inducer) is a curated drug-to-actor statement:
-# DrugBank's lists in a local build, the FDA tables and ChEMBL in the public one. paper_pgx
-# names a gene without such a role, so it cannot make a DDI candidate.
-_ACTOR_EVIDENCE = ("drugbank_actor", "fda_ddi", "chembl_metabolism", "chembl_mechanism")
+# DrugBank's lists in a local build; in the public one the FDA tables, ChEMBL, and the FDA's
+# own product labels, whether a pattern or a model read the sentence. paper_pgx names a gene
+# without such a role, so it cannot make a DDI candidate.
+_ACTOR_EVIDENCE = ("drugbank_actor", "fda_ddi", "chembl_metabolism", "chembl_mechanism",
+                   "openfda_label", "openfda_label_llm")
 
 
 def shared_actors(drugs: list[str], *, harvest: dict | None = None) -> list[dict]:

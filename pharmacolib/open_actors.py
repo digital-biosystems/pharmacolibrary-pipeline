@@ -39,6 +39,7 @@ from functools import lru_cache
 from pharmacolib import paths
 from pharmacolib.inputs import chembl as _chembl
 from pharmacolib.inputs import fda_ddi as _fda
+from pharmacolib.inputs import openfda_labels as _labels
 
 EVIDENCE = ("fda_ddi", "chembl_metabolism", "chembl_mechanism")
 
@@ -183,6 +184,35 @@ def _fda_rows(payload: dict, names: dict) -> list[tuple]:
     return out
 
 
+def _label_rows(payload: dict, names: dict) -> list[tuple]:
+    """The rows read from the FDA's own product labels. The evidence separates what a pattern
+    took from a sentence that states the role outright ('openfda_label') from what a model
+    read, including what it inferred from an interaction result ('openfda_label_llm'), so a
+    model run can be dropped later without touching the rest."""
+    url = payload.get("url") or _labels.API
+    model = ((payload.get("llm") or {}).get("model") or "").strip()
+    out = []
+    for r in payload.get("rows") or ():
+        slug = names.get(str(r.get("drug") or "").strip().lower())
+        gene = str(r.get("gene") or "").strip()
+        if not slug or not gene:
+            continue
+        by_model = r.get("pattern") == "llm"
+        src = "FDA label"
+        if r.get("strength"):
+            src += f", {r['strength']}"
+        if r.get("setting"):
+            src += f" ({r['setting']})"
+        if by_model:
+            src += f" read by {model}" if model else " read by a model"
+            if r.get("basis") == "inferred":
+                src += ", inferred from an interaction study"
+        for g in genes_of(gene) or [gene]:
+            out.append((slug, g, None, r.get("kind"), r.get("role"),
+                        "openfda_label_llm" if by_model else "openfda_label", src, url))
+    return out
+
+
 def _chembl_metabolism_rows(payload: dict, targets: dict, chembl: dict) -> list[tuple]:
     rel = payload.get("chembl_db_version") or "ChEMBL"
     out = []
@@ -234,6 +264,7 @@ def by_slug() -> dict:
     targets = (_chembl.latest("target_genes").get("targets") or {})
     rows: list[tuple] = []
     rows += _fda_rows(_fda.latest(), names)
+    rows += _label_rows(_labels.latest(), names)
     rows += _chembl_metabolism_rows(_chembl.latest("metabolism"), targets, chembl)
     rows += _chembl_mechanism_rows(_chembl.latest("mechanism"), targets, chembl)
     out: dict = {}

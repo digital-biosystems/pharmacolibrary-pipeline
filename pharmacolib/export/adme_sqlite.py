@@ -12,10 +12,13 @@ only on the /sites page (the way /query loads the other), nothing is sent anywhe
     adme_synonym  drug_slug, name                     (the picker's autocomplete)
     adme_actor    drug_slug, gene, uniprot, kind, role, evidence, source, page, doi
                   evidence: drugbank_actor (local build only) | fda_ddi |
-                  chembl_metabolism | chembl_mechanism | paper_pgx | clinpgx_annotation |
+                  chembl_metabolism | chembl_mechanism | openfda_label |
+                  openfda_label_llm | paper_pgx | clinpgx_annotation |
                   clinpgx_label | clinpgx_relation ; source: 'drugbank' | the FDA table and
-                  setting | the ChEMBL release | the PGx stem | the ClinPGx level /
-                  regulator / evidence kinds; url = the ClinPGx, FDA or ChEMBL page;
+                  setting | the ChEMBL release | the label's setting, and for
+                  openfda_label_llm the model that read the sentence and whether it inferred
+                  the role from an interaction study | the PGx stem | the ClinPGx level /
+                  regulator / evidence kinds; url = the ClinPGx, FDA, openFDA or ChEMBL page;
                   for paper_pgx, page = the record's page on the site (drugs/drug_x/pgx_….md,
                   the same id docs.build gives it) and doi = the paper's, so the table view
                   can link the gene to the paper it came from
