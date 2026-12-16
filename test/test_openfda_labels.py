@@ -232,3 +232,35 @@ def test_the_fullest_label_of_an_ingredient_is_the_one_read():
             return R()
 
     assert L.label_for(Session(), "ibuprofen", delay=0) is full
+
+
+def test_metabolite_subject_is_the_drug():
+    """A prodrug's label states the substrate fact about what it forms. The enzyme that forms a
+    metabolite of this drug acts on this drug, so the row belongs to the drug and is marked."""
+    text = ("Subsequent metabolism results in formation of the active metabolite, a thiol "
+            "derivative of clopidogrel. The active metabolite is formed mostly by CYP2C19 with "
+            "contribution from several other CYP enzymes, including CYP1A2, CYP2B6 and CYP3A.")
+    counts = {}
+    rows = L.extract(text, "clopidogrel", other_names={"ketoconazole"}, counts=counts)
+    assert counts["via_metabolite"] == 1
+    assert {r["gene"] for r in rows} == {"CYP2C19", "CYP1A2", "CYP2B6", "CYP3A4", "CYP3A5"}
+    assert {r["role"] for r in rows} == {"substrate"}
+    assert {r["subject"] for r in rows} == {"metabolite"}
+
+
+def test_enumeration_tail_stops_at_another_drug():
+    """'including CYP3A4' after another drug's name is that drug's clause, not this one's."""
+    text = ("Clopidogrel is metabolized by CYP2C19, and ketoconazole inhibits other enzymes, "
+            "including CYP3A4.")
+    rows = L.extract(text, "clopidogrel", other_names={"ketoconazole"}, counts={})
+    assert [(r["gene"], r["role"]) for r in rows] == [("CYP2C19", "substrate")]
+
+
+def test_a_metabolite_of_another_drug_is_refused():
+    """'The active metabolite of ketoconazole' names another KB drug, so the sentence is not
+    about this one however the subject reads."""
+    text = ("Telmisartan was studied with ketoconazole. The active metabolite of ketoconazole "
+            "is formed by CYP3A4.")
+    counts = {}
+    rows = L.extract(text, "telmisartan", other_names={"ketoconazole"}, counts=counts)
+    assert rows == []

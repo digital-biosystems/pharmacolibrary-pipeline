@@ -516,6 +516,7 @@ def tissue_matrix(drugs: list[str], *, harvest: dict | None = None, processes=PR
 # own product labels, whether a pattern or a model read the sentence. paper_pgx names a gene
 # without such a role, so it cannot make a DDI candidate.
 _ACTOR_EVIDENCE = ("drugbank_actor", "fda_ddi", "chembl_metabolism", "chembl_mechanism",
+                   "chembl_activity", "clinpgx_pk",
                    "openfda_label", "openfda_label_llm")
 
 

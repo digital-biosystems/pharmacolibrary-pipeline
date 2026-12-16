@@ -204,3 +204,57 @@ def test_drug_sites_adds_the_open_rows_in_the_public_build(monkeypatch):
     rows = adme.drug_sites("a", harvest={})
     assert [(r["actor"], r["role"], r["evidence"], r["process"]) for r in rows if r["tissue"] == "liver"] \
         == [("CYP2C19", "substrate", "fda_ddi", "metabolism")]
+
+
+def test_actor_kind_separates_enzymes_from_carriers():
+    assert open_actors.actor_kind("CYP2C9") == "enzyme"
+    assert open_actors.actor_kind("UGT1A1") == "enzyme"
+    assert open_actors.actor_kind("XDH") == "enzyme"
+    assert open_actors.actor_kind("SLC22A6") == "transporter"
+    assert open_actors.actor_kind("ABCB1") == "transporter"
+    assert open_actors.actor_kind("SLCO1B1") == "transporter"
+
+
+def test_a_measured_affinity_becomes_an_inhibitor_row():
+    """The source names the value and how many measurements stand behind it, so a single
+    screening point is not read as a dose-response series."""
+    payload = {"chembl_db_version": "ChEMBL_37", "gene_of_target": {"T1": "SLC22A6"},
+               "rows": [{"molecule": "CHEMBL1", "target": "T1", "type": "IC50", "pchembl": "5.2"},
+                        {"molecule": "CHEMBL1", "target": "T1", "type": "Ki", "pchembl": "6.1"}]}
+    rows = open_actors._chembl_activity_rows(payload, {"CHEMBL1": "ibuprofen"})
+    assert len(rows) == 1
+    slug, gene, uniprot, kind, role, evidence, source, url = rows[0]
+    assert (slug, gene, kind, role, evidence) == (
+        "ibuprofen", "SLC22A6", "transporter", "inhibitor", "chembl_activity")
+    assert source == "ChEMBL_37 activity: Ki p6.1, 2 measurements"
+
+
+def test_no_activity_snapshot_means_no_rows():
+    assert open_actors._chembl_activity_rows({}, {"CHEMBL1": "ibuprofen"}) == []
+
+
+def test_a_metabolism_pk_annotation_becomes_a_substrate_row(tmp_path, monkeypatch):
+    """ClinPGx's metabolism/PK category names the gene whose variation moves this drug's own
+    exposure, which is the claim that the drug passes through it. Any other category, and any
+    gene outside the ADME hand table, states no role."""
+    d = tmp_path / "clinpgx" / "clinicalAnnotations"
+    d.mkdir(parents=True)
+    head = "Level of Evidence\tPhenotype Category\tDrug(s)\tGene\tURL"
+    (d / "clinical_annotations.tsv").write_text("\n".join([
+        head,
+        "2A\tMetabolism/PK\tibuprofen\tCYP2C9\thttps://www.clinpgx.org/a/1",
+        "1A\tMetabolism/PK\tibuprofen\tCYP2C9\thttps://www.clinpgx.org/a/2",   # stronger, wins
+        "1A\tToxicity\tallopurinol\tHLA-B\thttps://www.clinpgx.org/a/3",       # wrong category
+        "1A\tMetabolism/PK\tallopurinol\tHLA-B\thttps://www.clinpgx.org/a/4",  # not an ADME gene
+        "3\tMetabolism/PK\ttelmisartan\tCYP2C9\thttps://www.clinpgx.org/a/5",  # level too weak
+        "1A\tMetabolism/PK\tunknown-drug\tCYP2C9\thttps://www.clinpgx.org/a/6",
+    ]) + "\n", encoding="utf-8")
+    monkeypatch.setattr(open_actors.paths, "RAW_INPUTS", tmp_path)
+    rows = open_actors._clinpgx_pk_rows({"ibuprofen": "ibuprofen", "allopurinol": "allopurinol",
+                                         "telmisartan": "telmisartan"})
+    assert len(rows) == 1
+    slug, gene, uniprot, kind, role, evidence, source, url = rows[0]
+    assert (slug, gene, kind, role, evidence) == (
+        "ibuprofen", "CYP2C9", "enzyme", "substrate", "clinpgx_pk")
+    assert source == "ClinPGx clinical annotation, level 1A"
+    assert url == "https://www.clinpgx.org/a/2"

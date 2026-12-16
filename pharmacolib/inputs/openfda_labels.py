@@ -125,21 +125,47 @@ PATTERNS: tuple[tuple[str, str, re.Pattern], ...] = (
         rf"{_SUBJ}\b(?:induces?|induced)\s+(?:the\s+activity\s+of\s+)?{_ACTOR_LIST}", re.I)),
     ("is_substrate", "substrate", re.compile(
         rf"{_SUBJ}\b(?:is|was|are|were)\s+{_ADV}an?\s+substrates?\s+(?:of|for)\s+{_ACTOR_LIST}", re.I)),
+    # "... is metabolized to its active metabolite in part by CYP2C19": the product of the
+    # step may stand between the verb and the enzyme, and the enzyme is still the drug's
     ("metabolized_by", "substrate", re.compile(
         rf"{_SUBJ}\b(?:is|was|are|were)\s+{_ADV}"
-        rf"(?:metabolized|metabolised|hydrolyzed|hydrolysed|glucuronidated)\s+(?:in\s+the\s+liver\s+)?by\s+{_ACTOR_LIST}", re.I)),
+        rf"(?:metabolized|metabolised|hydrolyzed|hydrolysed|glucuronidated)\s+{_ADV}"
+        rf"(?:to\s+(?:its|the|an?)\s+(?:[a-z0-9‐-―\-]+\s+){{0,3}}(?:metabolite|moiety|form|derivative)s?\s+{_ADV})?"
+        rf"(?:in\s+the\s+liver\s+)?by\s+{_ACTOR_LIST}", re.I)),
     ("transported_by", "substrate", re.compile(
         rf"{_SUBJ}\b(?:is|was|are|were)\s+{_ADV}(?:transported|effluxed)\s+by\s+{_ACTOR_LIST}", re.I)),
+    # a prodrug's label states the substrate fact about the metabolite it forms, not about
+    # itself: "The active metabolite is formed mostly by CYP2C19 with contribution from
+    # several other CYP enzymes, including CYP1A2, CYP2B6 and CYP3A." The enzyme that forms a
+    # metabolite of this drug acts on this drug, so the row belongs to the drug, and the
+    # subject guard below marks it so the source can say whose step it is.
+    ("formed_by", "substrate", re.compile(
+        rf"{_SUBJ}\b(?:is|was|are|were)\s+{_ADV}(?:formed|generated|produced|bioactivated)"
+        rf"\s+{_ADV}(?:in\s+part\s+)?by\s+{_ACTOR_LIST}", re.I)),
 )
+# the rest of an enumeration, after the pattern has already taken the first actor of the
+# sentence: "formed mostly by CYP2C19 with contribution from several other CYP enzymes,
+# including CYP1A2, CYP2B6 and CYP3A" states the same role for the genes after "including".
+# Only the text after the matched actors is read, and only up to the next drug name.
+_ALSO_TAIL = re.compile(rf"\b(?:including|such\s+as|namely|notably|i\.e\.|e\.g\.)[,:]?\s+{_ACTOR_LIST}", re.I)
 # a negation anywhere between the subject and the role word kills the sentence
 _NEGATION = re.compile(r"\b(?:not|no|neither|nor|without|unlikely|minimal|negligible)\b", re.I)
 _IN_VITRO = re.compile(r"\bin\s?vitro\b", re.I)
+# a metabolite of this drug, as the label names it: "the active metabolite", "the acyl-\u03b2-
+# glucuronide metabolite", "its thiol metabolite", "the 2-oxo intermediate metabolite". A
+# sentence about one of these is about a step this drug passes through, so its enzyme is an
+# actor on this drug; "the active metabolite of clopidogrel" while reading another label is
+# still refused, because the sentence names another KB drug.
+_METABOLITE = (r"(?:the|its)\s+(?:[a-z0-9\u03b1-\u03c9\u2010-\u2015'\-]+\s+){0,3}"
+               r"(?:metabolite|moiety|intermediate)")
 # "it", "the drug", "<drug> tablets", "<drug> injection": the label talking about itself
 _SELF_WORDS = re.compile(r"^(?:it|its|the\s+drug|the\s+active\s+\w+|this\s+\w+|"
                          r"the\s+(?:parent|unchanged)\s+(?:drug|compound))$", re.I)
 # the same, as the opening words of a sentence ("It is extensively metabolized by CYP3A4.")
 _SELF_START = re.compile(r"^(?:it|the\s+drug|this\s+(?:drug|product|medicine)|"
-                         r"the\s+(?:parent|unchanged)\s+(?:drug|compound))\b", re.I)
+                         r"the\s+(?:parent|unchanged)\s+(?:drug|compound)|"
+                         rf"{_METABOLITE})\b", re.I)
+_METABOLITE_SUBJ = re.compile(rf"(?:^|\b(?:and|or|,)\s+){_METABOLITE}\s*$", re.I)
 _DOSE_FORM = re.compile(r"\b(?:tablets?|capsules?|injections?|solutions?|suspensions?|"
                         r"oral|intravenous|extended[- ]release)\b", re.I)
 # the salt, ester or hydrate a label puts after the name: 'clopidogrel bisulfate' is the
@@ -240,11 +266,22 @@ def extract(text: str, drug: str, *, other_names: set | None = None,
                 if _NEGATION.search(head[max(0, m.start("subj")):]):
                     counts["negated"] = counts.get("negated", 0) + 1
                     continue
-                if not (_subject_is_drug(subject, drug, other)
-                        or (pronoun_ok and _SELF_START.match(_norm(subject)))):
+                subj_norm = _norm(subject).strip(" ,;()")
+                via_metabolite = bool(_METABOLITE_SUBJ.search(subj_norm)) and not any(
+                    n in subj_norm.lower() for n in other if n != drug.lower())
+                if not (_subject_is_drug(subject, drug, other) or via_metabolite
+                        or (pronoun_ok and _SELF_START.match(subj_norm))):
                     counts["other_subject"] = counts.get("other_subject", 0) + 1
                     continue
-                for actor in _ACTORS.findall(m.group("actors")):
+                if via_metabolite:
+                    counts["via_metabolite"] = counts.get("via_metabolite", 0) + 1
+                actor_text = m.group("actors")
+                tail = sentence[m.end("actors"):]
+                cut = min([len(tail)] + [i for i in (tail.lower().find(n) for n in other) if i >= 0])
+                also = _ALSO_TAIL.search(tail[:cut])
+                if also and not _NEGATION.search(tail[:also.start()]):
+                    actor_text += ", " + also.group("actors")
+                for actor in _ACTORS.findall(actor_text):
                     genes = genes_of(_norm(actor).replace(" ", ""))
                     if not genes or any(g.upper() in {"P450", "CYTOCHROME P450S"} for g in genes):
                         counts["vague_actor"] = counts.get("vague_actor", 0) + 1
@@ -257,6 +294,7 @@ def extract(text: str, drug: str, *, other_names: set | None = None,
                                      "setting": "in vitro" if _IN_VITRO.search(sentence) else "clinical",
                                      "strength": (m.groupdict().get("strength") or "").lower() or None,
                                      "pattern": name, "section": section,
+                                     "subject": "metabolite" if via_metabolite else "drug",
                                      "quote": sentence[:400]})
     return rows
 
@@ -264,11 +302,12 @@ def extract(text: str, drug: str, *, other_names: set | None = None,
 # ── the model's second pass ────────────────────────────────────────────────────────────────
 # Bump on every prompt change: a cached answer written by an older prompt is read again by the
 # next run (and used until then).
-PROMPT_VERSION = 2
-# the lane this pass runs on: Ollama's public cloud, as scripts/runs/adme-text-llm-cloud.sh
-LLM_BACKEND = "ollama"
-LLM_MODEL = "glm-5.3-flash"
-LLM_URL = "https://ollama.com"
+PROMPT_VERSION = 3
+# the lane this pass runs on: e-INFRA CZ, the project's default deployment (llm_defaults).
+# It ran on Ollama's public cloud with glm-5.3-flash before 2026-12-17.
+LLM_BACKEND = "einfracz"
+LLM_MODEL = "qwen4.0-35b"
+LLM_URL = ""
 
 SYSTEM = """You read sentences from the FDA product label of {drug} and report what each one
 says about which enzymes or transporters handle {drug}.
@@ -292,7 +331,11 @@ Report NOTHING for a sentence that:
   sentence. A sentence that denies some genes and affirms others gives rows for the affirmed
   genes ONLY.
 * only predicts or recommends something, with no measured or stated handling of {drug}.
-* describes a different drug, or a metabolite of {drug} rather than {drug}.
+* describes a different drug, or a metabolite of a different drug.
+
+One more reading, because a prodrug's label states the fact about what it forms: an enzyme
+that FORMS or further handles a metabolite of {drug} acts on {drug}, so
+"the active metabolite is formed by GENE" -> {drug} is a SUBSTRATE of GENE, basis stated.
 
 For each sentence you may use ONLY the genes listed with it. Use the gene exactly as listed.
 

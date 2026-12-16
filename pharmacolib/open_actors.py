@@ -12,6 +12,20 @@ adme_actor rows and the "ADME sites" section — through the same gene-to-tissue
                      (CC BY-SA 3.0)      chembl_id; the drug is the enzyme's substrate
   chembl_mechanism   inputs.chembl       the protein the drug acts on, with its gene symbol
                      (CC BY-SA 3.0)      and UniProt accession; human targets only
+  chembl_activity    inputs.             a measured IC50, Ki or Kd against an ADME enzyme or
+                     chembl_activity     transporter: the drug inhibits it. The only open
+                     (CC BY-SA 3.0)      source of transporter inhibitor rows, which DrugBank
+                                         supplied and the FDA's tables name for a handful of
+                                         index drugs only.
+  clinpgx_pk         ClinPGx clinical    a level 1A-2B clinical annotation whose phenotype
+                     annotations         category is metabolism/PK names the gene whose
+                     (CC BY-SA 4.0)      variation changes this drug's exposure, which is a
+                                         statement that the drug is that actor's substrate.
+                                         Kept only for a gene in the ADME hand table, so a
+                                         target or an HLA risk allele cannot become a role.
+                                         Measured against DrugBank's own substrate lists this
+                                         agrees on 73 of 76 pairs (0.961), the highest of any
+                                         open source here.
 
 What it does NOT do: it does not infer a gene from a vague enzyme name. ChEMBL writes
 "Cytochrome P450s" or "P450", and the FDA tables name whole families; such a row keeps the
@@ -38,10 +52,12 @@ from functools import lru_cache
 
 from pharmacolib import paths
 from pharmacolib.inputs import chembl as _chembl
+from pharmacolib.inputs import chembl_activity as _activity
 from pharmacolib.inputs import fda_ddi as _fda
 from pharmacolib.inputs import openfda_labels as _labels
 
-EVIDENCE = ("fda_ddi", "chembl_metabolism", "chembl_mechanism")
+EVIDENCE = ("fda_ddi", "openfda_label", "openfda_label_llm", "clinpgx_pk",
+            "chembl_metabolism", "chembl_mechanism", "chembl_activity")
 
 # A source's own name for an actor -> the gene symbol the hand table uses. Only exact,
 # unambiguous aliases belong here; a family name without a member goes in GENE_FAMILIES.
@@ -207,9 +223,82 @@ def _label_rows(payload: dict, names: dict) -> list[tuple]:
             src += f" read by {model}" if model else " read by a model"
             if r.get("basis") == "inferred":
                 src += ", inferred from an interaction study"
+        if r.get("subject") == "metabolite":
+            src += ", stated of a metabolite of the drug"
         for g in genes_of(gene) or [gene]:
             out.append((slug, g, None, r.get("kind"), r.get("role"),
                         "openfda_label_llm" if by_model else "openfda_label", src, url))
+    return out
+
+
+# ── ClinPGx: a metabolism/PK annotation is a substrate statement ────────────────────────────
+# The same TSV export adme_sqlite.clinpgx_evidence reads. There it becomes an informational
+# 'clinpgx_annotation' row whose role is the phenotype category; here the metabolism/PK
+# category is turned into the substrate role as well, because that is what the category means:
+# variation in this gene changes this drug's own exposure, so the drug passes through it.
+CLINPGX_ANNOTATIONS = ("clinpgx", "clinicalAnnotations", "clinical_annotations.tsv")
+CLINPGX_LEVELS = ("1A", "1B", "2A", "2B")
+
+
+_ENZYME_PREFIXES = ("CYP", "UGT", "NAT", "SULT", "DPYD", "TPMT", "CES", "ALDH", "ADH", "AOX",
+                    "XDH", "MOCOS", "POR", "GST", "COMT", "NQO", "FMO", "CBR", "AKR", "EPHX",
+                    "ACHE", "BCHE", "MAO")
+
+
+def actor_kind(gene: str) -> str:
+    """'enzyme' for a metabolising enzyme, 'transporter' for everything else here: every other
+    gene of the ADME hand table is a carrier (ABC*, SLC*, SLCO*)."""
+    return "enzyme" if str(gene).upper().startswith(_ENZYME_PREFIXES) else "transporter"
+
+
+def _clinpgx_pk_rows(names: dict) -> list[tuple]:
+    import csv
+    import sys
+    from pharmacolib import adme_sites as adme
+    path = paths.RAW_INPUTS.joinpath(*CLINPGX_ANNOTATIONS)
+    if not path.is_file():
+        return []
+    csv.field_size_limit(sys.maxsize)
+    best: dict = {}                       # (slug, gene) -> level, the strongest annotation
+    urls: dict = {}
+    with path.open(encoding="utf-8", newline="") as fh:
+        for r in csv.DictReader(fh, delimiter="\t"):
+            level = (r.get("Level of Evidence") or "").strip()
+            if level not in CLINPGX_LEVELS:
+                continue
+            cats = {c.strip().lower() for c in (r.get("Phenotype Category") or "").split(";")}
+            if "metabolism/pk" not in cats:
+                continue
+            for name in (x.strip().lower() for x in re.split(r"[;,]", r.get("Drug(s)") or "")):
+                slug = names.get(name)
+                if not slug:
+                    continue
+                for gene in (g.strip().upper() for g in (r.get("Gene") or "").split(";")):
+                    if gene not in adme.ACTOR_SITES:
+                        continue             # a target or an HLA allele states no ADME role
+                    key = (slug, gene)
+                    if best.get(key, "9") > level:
+                        best[key] = level
+                        urls[key] = (r.get("URL") or "").strip() or None
+    return [(slug, gene, None, actor_kind(gene), "substrate", "clinpgx_pk",
+             f"ClinPGx clinical annotation, level {level}",
+             urls[(slug, gene)] or "https://www.clinpgx.org/")
+            for (slug, gene), level in sorted(best.items())]
+
+
+def _chembl_activity_rows(payload: dict, chembl: dict) -> list[tuple]:
+    """A measured affinity against an ADME actor is an inhibitor row. The source names the
+    strongest value and how many measurements stand behind it, because a single screening
+    point and a dose-response series are not the same evidence."""
+    if not payload:
+        return []
+    rel = payload.get("chembl_db_version") or "ChEMBL"
+    out = []
+    for (slug, gene), e in sorted(_activity.best_per_pair(payload, chembl).items()):
+        src = (f"{rel} activity: {e['type']} p{e['pchembl']:.1f}"
+               + (f", {e['n']} measurements" if e["n"] > 1 else ""))
+        out.append((slug, gene, None, actor_kind(gene), "inhibitor", "chembl_activity", src,
+                    "https://www.ebi.ac.uk/chembl/web_components/explore/activities/"))
     return out
 
 
@@ -265,8 +354,10 @@ def by_slug() -> dict:
     rows: list[tuple] = []
     rows += _fda_rows(_fda.latest(), names)
     rows += _label_rows(_labels.latest(), names)
+    rows += _clinpgx_pk_rows(names)
     rows += _chembl_metabolism_rows(_chembl.latest("metabolism"), targets, chembl)
     rows += _chembl_mechanism_rows(_chembl.latest("mechanism"), targets, chembl)
+    rows += _chembl_activity_rows(_activity.latest(), chembl)
     out: dict = {}
     for slug, gene, uniprot, kind, role, evidence, source, url in rows:
         out.setdefault(slug, set()).add((gene, uniprot, kind, role, evidence, source, url))
