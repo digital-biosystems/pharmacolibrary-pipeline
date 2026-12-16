@@ -698,6 +698,8 @@ def _write_atc_pages(docs_dir: Path, *, force: bool, written: list, skipped: lis
         L += [f"- [{label}](atc/{code}.md)" + (f" — {k} drug{'s' if k != 1 else ''} with records" if k else "")
               for code, label, k in index if code[0] == l1]
         L.append("")
+    from pharmacolib.docs.ledger import WHOCC_ATC_NOTE_MD
+    L += [WHOCC_ATC_NOTE_MD, ""]
     _write(out_dir / "README.md", "\n".join(L), force=force, written=written, skipped=skipped)
     print(f"{_ts()} docs_set: {n} ATC class page(s), {len(row_cache)} drug row(s), "
           f"{n_built} rebuilt" + (" (all from cache)" if cache_hit else ""))

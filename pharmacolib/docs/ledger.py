@@ -1545,6 +1545,22 @@ def _reader_cells(e: dict | None) -> str:
             f'<td class="n">{int(e.get("simulatable") or 0)}</td><td>{badge}</td>')
 
 
+# The WHO Collaborating Centre's terms (https://atcddd.fhi.no/copyright_disclaimer/) require a
+# reference to the Centre wherever its ATC/DDD material is used, forbid commercial copying and
+# changing the material, so the site licence (CC BY 4.0) must not cover it. Every ATC page says so.
+WHOCC_ATC_NOTE_HTML = (
+    '<p class="pnote">ATC codes and class names: <a href="https://atcddd.fhi.no/" target="_blank" '
+    'rel="noopener">WHO Collaborating Centre for Drug Statistics Methodology</a>, Oslo, Norway, '
+    'ATC/DDD Index, used under the Centre\'s <a href="https://atcddd.fhi.no/copyright_disclaimer/" '
+    'target="_blank" rel="noopener">terms</a>: no copying or distribution for commercial purposes. '
+    'Not covered by this site\'s licence.</p>')
+WHOCC_ATC_NOTE_MD = (
+    "ATC codes and class names: [WHO Collaborating Centre for Drug Statistics Methodology]"
+    "(https://atcddd.fhi.no/), Oslo, Norway, ATC/DDD Index, used under the Centre's "
+    "[terms](https://atcddd.fhi.no/copyright_disclaimer/): no copying or distribution for "
+    "commercial purposes. Not covered by this site's licence.")
+
+
 def atc_group_page(code: str, label: str, rows: list[dict], docs_dir: Path,
                    link_prefix: str = "drugs", entries: dict | None = None) -> str:
     """A standalone page for one ATC level-3 class: the index's table, this class only.
@@ -1572,7 +1588,8 @@ def atc_group_page(code: str, label: str, rows: list[dict], docs_dir: Path,
             f'<p class="pnote">{len(rows)} drug(s) in this ATC class · {done} with extracted '
             f'records · <a href="#/">back to the index</a></p>\n\n'
             f'{table}'
-            f'\n</div>\n')
+            f'\n{WHOCC_ATC_NOTE_HTML}\n'
+            f'</div>\n')
 
 
 def _n_done(rows: list[dict]) -> int:
