@@ -11,9 +11,11 @@ only on the /sites page (the way /query loads the other), nothing is sent anywhe
     adme_drug     slug, generic_name, drugbank_id, atc_codes, has_records
     adme_synonym  drug_slug, name                     (the picker's autocomplete)
     adme_actor    drug_slug, gene, uniprot, kind, role, evidence, source, page, doi
-                  evidence: drugbank_actor | paper_pgx | clinpgx_annotation | clinpgx_label |
-                  clinpgx_relation ; source: 'drugbank' | the PGx stem | the ClinPGx level /
-                  regulator / evidence kinds; url = the ClinPGx page (clinpgx_* rows);
+                  evidence: drugbank_actor (local build only) | fda_ddi |
+                  chembl_metabolism | chembl_mechanism | paper_pgx | clinpgx_annotation |
+                  clinpgx_label | clinpgx_relation ; source: 'drugbank' | the FDA table and
+                  setting | the ChEMBL release | the PGx stem | the ClinPGx level /
+                  regulator / evidence kinds; url = the ClinPGx, FDA or ChEMBL page;
                   for paper_pgx, page = the record's page on the site (drugs/drug_x/pgx_….md,
                   the same id docs.build gives it) and doi = the paper's, so the table view
                   can link the gene to the paper it came from
@@ -50,6 +52,7 @@ import yaml
 
 from pharmacolib import paths
 from pharmacolib import adme_sites as adme
+from pharmacolib import open_actors
 from pharmacolib import pgx_phenotypes as pgxp
 
 SCHEMA = """
@@ -378,7 +381,10 @@ def build(out_path: Path, *, harvest: dict | None = None) -> dict:
             for syn in m.get("synonyms") or []:
                 name_slug.setdefault(str(syn).strip().lower(), sl)
     cx = clinpgx_evidence(name_slug, pa_slug)
+    # the FDA tables and ChEMBL: the public build's replacement for DrugBank's actor lists
+    ox = open_actors.published()
     st["clinpgx"] = 0
+    st["open_actors"] = 0
     for d in dirs:
         m = manifests[d]
         name = m.get("generic_name")
@@ -393,7 +399,8 @@ def build(out_path: Path, *, harvest: dict | None = None) -> dict:
         # A drug with no actor, no prose site and no record cannot put a cell on the map;
         # 14.7k of the 23.7k KB entries are such (no DrugBank id, or an id with nothing
         # curated), and carrying them only makes the picker offer empty rows.
-        if not ((rec and (rec["actors"] or any(rec["text"].values()))) or has or slug in cx):
+        if not ((rec and (rec["actors"] or any(rec["text"].values()))) or has or slug in cx
+                or slug in ox):
             continue
         conn.execute("INSERT INTO adme_drug VALUES (?,?,?,?,?)", (slug, name, did, atc, has))
         st["drugs"] += 1
@@ -401,12 +408,16 @@ def build(out_path: Path, *, harvest: dict | None = None) -> dict:
         # something to show (an actor or a record). The manifests carry 105k names, most of
         # them IUPAC strings and salt/brand variants of the generic name — 12 MB of file for
         # an autocomplete nobody types into.
-        if (rec and rec["actors"]) or has or slug in cx:
+        if (rec and rec["actors"]) or has or slug in cx or slug in ox:
             syns = {str(x).strip() for k in name_keys for x in (m.get(k) or [])}
             keep = sorted(x for x in syns if _picker_worthy(x, name))[:6]
             for s in keep:
                 conn.execute("INSERT INTO adme_synonym VALUES (?,?)", (slug, s))
                 st["synonyms"] += 1
+        for gene, uniprot, kind, role, evidence, source, url in ox.get(slug, ()):
+            conn.execute("INSERT INTO adme_actor VALUES (?,?,?,?,?,?,?,?,?,?)",
+                         (slug, gene, uniprot, kind, role, evidence, source, None, None, url))
+            st["open_actors"] += 1
         if rec:
             for a in sorted(rec["actors"], key=lambda a: (a.get("gene") or a.get("name") or "", a.get("kind") or "")):
                 if a.get("organism") and a["organism"].lower() not in ("humans", "human", ""):

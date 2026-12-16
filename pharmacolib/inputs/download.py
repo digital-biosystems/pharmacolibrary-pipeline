@@ -7,9 +7,11 @@ Downloads / scrapes the source databases that feed build_kb:
   - EMA authorised medicines + orphan designations (JSON from ema.europa.eu)
   - ClinPGx guideline data (zip archives from api.clinpgx.org)
   - T3DB toxins (toxins.xml.zip from t3db.ca)
+  - FDA drug-interaction tables (via pharmacolib.inputs.fda_ddi)
+  - ChEMBL metabolism and mechanisms (via pharmacolib.inputs.chembl)
 
 Usage:
-  python -m pharmacolib.inputs.download [--source {all,atc,ema,clinpgx,t3db}]
+  python -m pharmacolib.inputs.download [--source {all,atc,ema,clinpgx,t3db,fda,chembl}]
 """
 
 import argparse
@@ -133,7 +135,8 @@ def download_t3db(dest_dir: Path | None = None) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Refresh raw input databases.")
     parser.add_argument(
-        "--source", choices=["all", "atc", "ema", "clinpgx", "t3db"], default="all",
+        "--source", choices=["all", "atc", "ema", "clinpgx", "t3db", "fda", "chembl"],
+        default="all",
         help="Which source to refresh (default: all).",
     )
     parser.add_argument(
@@ -150,6 +153,12 @@ def main() -> None:
                          if args.clinpgx_only else None)
     if args.source in ("all", "t3db"):
         download_t3db()
+    if args.source in ("all", "fda"):
+        from pharmacolib.inputs import fda_ddi
+        fda_ddi.download()
+    if args.source in ("all", "chembl"):
+        from pharmacolib.inputs import chembl
+        chembl.download()
 
 
 if __name__ == "__main__":

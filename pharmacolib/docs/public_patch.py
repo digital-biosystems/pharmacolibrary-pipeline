@@ -167,6 +167,61 @@ def patch_adme(data: Path, *, dry_run: bool = False) -> dict:
     return st
 
 
+def add_open_actors(data: Path, *, dry_run: bool = False) -> dict:
+    """Put the open sources' actor rows (open_actors: FDA, ChEMBL) into a site's ADME database
+    WITHOUT changing which drugs it holds. For a release site, whose pages come from an
+    earlier state of the KB: a drug the release does not list stays out."""
+    from pharmacolib import open_actors
+    meta = _read_pointer(data, "adme-latest.json")
+    if not meta:
+        return {}
+    work = _assemble(data, meta)
+    c = sqlite3.connect(work)
+    known = {slug for (slug,) in c.execute("SELECT slug FROM adme_drug")}
+    have = {(slug, gene, ev) for slug, gene, ev in
+            c.execute("SELECT drug_slug, gene, evidence FROM adme_actor")}
+    rows = []
+    for slug, actors in sorted(open_actors.published().items()):
+        if slug not in known:
+            continue
+        for gene, uniprot, kind, role, ev, source, url in actors:
+            if (slug, gene, ev) in have:
+                continue
+            rows.append((slug, gene, uniprot, kind, role, ev, source, None, None, url))
+    st = {"added": len(rows), "drugs": len({r[0] for r in rows}), "skipped_unknown_drug":
+          len({k for k in open_actors.published() if k not in known})}
+    if not rows:
+        c.close()
+        st["file"] = meta["file"]
+        return st
+    c.executemany("INSERT INTO adme_actor VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+    counts = {"drugs": c.execute("SELECT count(*) FROM adme_drug").fetchone()[0],
+              "actors": c.execute("SELECT count(*) FROM adme_actor").fetchone()[0]}
+    c.commit()
+    c.close()
+    _vacuum(work)
+    st["file"] = _publish(data, work, "adme", meta, counts, "adme-latest.json", dry_run=dry_run)
+    return st
+
+
+def rebuild_adme(data: Path, *, dry_run: bool = False) -> dict:
+    """Build the ADME database again from the current KB under the public profile and publish
+    it, so the new actor sources reach every drug the KB has — for a site whose pages are
+    built from that same KB."""
+    from pharmacolib.export import adme_sqlite
+    meta = _read_pointer(data, "adme-latest.json") or {"file": ""}
+    work = Path(tempfile.mkdtemp()) / "adme.sqlite"
+    counts = adme_sqlite.build(work)
+    c = sqlite3.connect(work)
+    pub = {"drugs": c.execute("SELECT count(*) FROM adme_drug").fetchone()[0],
+           "actors": c.execute("SELECT count(*) FROM adme_actor").fetchone()[0],
+           "text_sites": c.execute("SELECT count(*) FROM adme_text").fetchone()[0]}
+    c.close()
+    st = {k: v for k, v in counts.items() if isinstance(v, int)}
+    st["file"] = _publish(data, work, "adme", meta, pub, "adme-latest.json", dry_run=dry_run)
+    return st
+
+
 def refresh_demo_sites(docs: Path) -> str:
     """data/demo-sites.json, the home page anatomogram, is computed from the ADME database and
     holds its rows: recompute it from the patched database (build_set._refresh_demo_sites).
@@ -305,7 +360,7 @@ def patch_drug_page(page: Path, docs: Path, changed: frozenset = frozenset(), *,
     if span and text_only and any(m in new[span[0]:span[1]] for m in _SITES_DRUGBANK):
         new = new[:span[0]] + _sites_text_only(new[span[0]:span[1]]) + new[span[1]:]
         did.append("sites")
-    elif span and any(m in new[span[0]:span[1]] for m in _SITES_DRUGBANK):
+    elif span and (any(m in new[span[0]:span[1]] for m in _SITES_DRUGBANK) or _open_rows(page)):
         if a is None:
             a, name = _artifacts(page, docs)
         sites = b._render_sites_section(a, name)
@@ -315,6 +370,33 @@ def patch_drug_page(page: Path, docs: Path, changed: frozenset = frozenset(), *,
     if new != text:
         page.write_text(new, encoding="utf-8")
     return did
+
+
+# Where an ADME sites section belongs on a drug page, when the earlier patch removed it and
+# the open sources (open_actors) now have rows for the drug: docs.build writes it after the
+# record sections and before the badge legend, then the folded pipeline block, then the
+# footer rule.
+_SITES_ANCHORS = ('<details class="legend">', '<details class="pk-pipeline">', "\n---\n<sub>")
+
+
+def restore_sites(page: Path, docs: Path, *, text_only: bool = False) -> bool:
+    """Put the ADME sites section back on a page that has none, when the drug now has rows.
+    Returns True when the page was written."""
+    from pharmacolib.docs import build as b
+    text = page.read_text(encoding="utf-8")
+    if "## ADME sites" in text:
+        return False
+    a, name = _artifacts(page, docs)
+    section = b._render_sites_section(a, name)
+    if not section:
+        return False
+    body = section.rstrip("\n") + "\n\n"
+    for anchor in _SITES_ANCHORS:
+        i = text.find(anchor)
+        if i != -1:
+            page.write_text(text[:i] + body + text[i:], encoding="utf-8")
+            return True
+    return False
 
 
 def _about_matches(a, section: str) -> bool:
@@ -328,6 +410,18 @@ def _about_matches(a, section: str) -> bool:
 
 
 _SITES_LEAD = "Tissue mappings from DrugBank molecular actors"
+
+
+def _open_rows(page: Path) -> bool:
+    """The drug of this page has rows from the open sources (open_actors), so its ADME sites
+    section must be rendered again even when it holds no DrugBank marker."""
+    from pharmacolib import open_actors
+    name = page.parent.name
+    for prefix in ("drug_", "toxin_"):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+            break
+    return bool(open_actors.published().get(name))
 
 
 def _sites_text_only(section: str) -> str:
@@ -382,12 +476,20 @@ def _changed_in(text: str, changed: frozenset) -> list[str]:
 
 def patch_pages(docs: Path, *, dry_run: bool = False, text_only: bool = False) -> dict:
     st = {"drug_pages": 0, "groups": 0, "about": 0, "about_unmatched": 0, "sites": 0,
-          "chip_pages": 0}
+          "sites_restored": 0, "chip_pages": 0}
     changed = frozenset(_changed_summaries())
     for page in _pages(docs, ("drugs", "toxins"), "README.md"):
         text = page.read_text(encoding="utf-8")
+        if "## ADME sites" not in text and _open_rows(page):
+            # the earlier patch left no section; the open sources have rows for this drug
+            if dry_run:
+                st["sites_restored"] += 1
+            elif restore_sites(page, docs, text_only=text_only):
+                st["sites_restored"] += 1
+            text = page.read_text(encoding="utf-8")
         if not (_GROUPS_LINE.search(text) or any(m in text for m in _ABOUT_DRUGBANK + _SITES_DRUGBANK)
-                or any(t in text for t in _changed_in(text, changed))):
+                or any(t in text for t in _changed_in(text, changed))
+                or ("## ADME sites" in text and _open_rows(page))):
             continue
         if dry_run:
             st["drug_pages"] += 1
@@ -482,9 +584,14 @@ def patch(docs: Path, *, dry_run: bool = False, text_only: bool = False) -> dict
         raise RuntimeError("public_patch runs under the public profile only")
     data = docs / "data"
     adme = patch_adme(data, dry_run=dry_run)
+    # the open sources that replace DrugBank's actors: a release site keeps its own drug list
+    # (add_open_actors), a site built from the current KB is rebuilt from it (rebuild_adme)
+    open_rows = {}
+    if not dry_run:
+        open_rows = add_open_actors(data) if text_only else rebuild_adme(data)
     if adme and not dry_run:
         adme["demo_sites"] = refresh_demo_sites(docs)
-    return {"adme": adme,
+    return {"adme": adme, "open_actors": open_rows,
             "knowledge": patch_knowledge(data, dry_run=dry_run),
             "query": patch_query(data, dry_run=dry_run),
             "pages": patch_pages(docs, dry_run=dry_run, text_only=text_only)}
@@ -498,7 +605,8 @@ def main() -> int:
                     help="count what would change; write nothing")
     ap.add_argument("--text-only", action="store_true",
                     help="a site written from an earlier KB state (a release): no section is "
-                         "re-rendered unless it holds the KB's current summary")
+                         "re-rendered unless it holds the KB's current summary, and the ADME "
+                         "database keeps its own drug list")
     ap.add_argument("--modelica", type=Path, metavar="LIB",
                     help="patch the About blocks of this Pharmacolibrary checkout instead of a site")
     args = ap.parse_args()

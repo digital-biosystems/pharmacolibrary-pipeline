@@ -400,15 +400,20 @@ def drug_sites(drug: str, *, harvest: dict | None = None) -> list[dict]:
     """Every (process, tissue, actor, role, evidence) row for one KB drug.
 
     evidence ∈ drugbank_actor (curated actor + hand table), drugbank_text (organ word in
-    the ADME prose), paper_pgx (a gene the KB's PGx records name). Actors the hand table
-    does not know keep tissue None — still a row, so the matrix can show "CYP-something
-    substrate, site unmapped" rather than nothing."""
+    the ADME prose), paper_pgx (a gene the KB's PGx records name), and in the public build
+    fda_ddi / chembl_metabolism / chembl_mechanism (pharmacolib.open_actors, which replaces
+    DrugBank's actors there). Actors the hand table does not know keep tissue None — still a
+    row, so the matrix can show "CYP-something substrate, site unmapped" rather than
+    nothing."""
     d = paths.find_drug_dir(drug)
     if d is None:
         return []
     m = paths.load_manifest(d) or {}
     did = str(m.get("drugbank_id") or "")
     rows: list[dict] = []
+    # the openly licensed actors, which stand in for DrugBank's lists in the public build
+    from pharmacolib import open_actors
+    rows += open_actors.drug_rows(d.name[len("drug_"):] if d.name.startswith("drug_") else d.name)
     h = harvest if harvest is not None else harvest_drugbank({did} if did else set())
     rec = h.get(did) if did else None
     if rec:
@@ -457,7 +462,35 @@ def drug_sites(drug: str, *, harvest: dict | None = None) -> list[dict]:
 
 # ── across drugs: matrices ────────────────────────────────────────────────────────────────
 
-EVIDENCE_WEIGHT = {"drugbank_actor": 3, "paper_pgx": 2, "drugbank_text": 1}
+EVIDENCE_WEIGHT = {"drugbank_actor": 3, "fda_ddi": 3, "paper_pgx": 2, "chembl_metabolism": 2,
+                   "drugbank_text": 1, "chembl_mechanism": 1}
+
+# how the section's lead sentence names each tier
+EVIDENCE_SOURCE = {"drugbank_actor": "DrugBank molecular actors",
+                   "fda_ddi": "the FDA's drug-interaction tables",
+                   "paper_pgx": "paper-derived PGx genes",
+                   "chembl_metabolism": "ChEMBL metabolism data",
+                   "chembl_mechanism": "ChEMBL drug mechanisms",
+                   "drugbank_text": "DrugBank's ADME text"}
+
+
+def sources_sentence(evidences) -> str:
+    """'the FDA's drug-interaction tables, ChEMBL metabolism data and paper-derived PGx genes'
+    — the sources behind a drug's rows, strongest first, each named once."""
+    names: list[str] = []
+    for e in evidences:
+        n = EVIDENCE_SOURCE.get(e)
+        if n and n not in names:
+            names.append(n)
+    if len(names) > 1:
+        return ", ".join(names[:-1]) + " and " + names[-1]
+    return names[0] if names else ""
+
+
+# what the site's evidence column says for each tier
+EVIDENCE_LABEL = {"drugbank_actor": "DrugBank actor", "fda_ddi": "FDA table",
+                  "paper_pgx": "PGx paper", "chembl_metabolism": "ChEMBL metabolism",
+                  "drugbank_text": "DrugBank ADME", "chembl_mechanism": "ChEMBL mechanism"}
 
 
 def tissue_matrix(drugs: list[str], *, harvest: dict | None = None, processes=PROCESSES):

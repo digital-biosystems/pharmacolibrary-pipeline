@@ -62,6 +62,11 @@ Neither licence covers third-party material, which keeps its owners' terms:
   recommendations (behind [Sites & interactions](#/sites) and the Query chat) are CC BY-SA
   4.0; the paper abstracts the Query chat reads each keep their own licence (Creative Commons
   or public domain only). `LICENSE`, section 3d, names them.
+- **ADME actors**: which drug is a substrate, inhibitor or inducer of which enzyme or
+  transporter comes from the [FDA's drug-interaction
+  tables](https://www.fda.gov/drugs/drug-interactions-labeling/drug-development-and-drug-interactions-table-substrates-inhibitors-and-inducers)
+  (public domain) and from [ChEMBL](https://www.ebi.ac.uk/chembl/) (CC BY-SA 3.0); the tissue
+  each actor works in is this project's own table.
 - **DrugBank**: the site uses only DrugBank's CC0 open data (identifiers, names, synonyms,
   molar masses and formulas of its structures), nothing from its full database.
 - **Other third-party data** is used under the terms its source sets, as noted where it

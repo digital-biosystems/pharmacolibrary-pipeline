@@ -20,6 +20,9 @@ def test_text_sites_tie_the_organ_word_to_the_paragraphs_process():
 
 
 def test_shared_actors_and_affected_tissues(monkeypatch):
+    # the local build, whose actors are DrugBank's own lists; the public build's open sources
+    # (open_actors) are covered in test_open_actors.py
+    monkeypatch.setenv("PHARMACOLIB_PROFILE", "local")
     # two drugs: A is a CYP2C19 substrate, B a CYP2C19 inhibitor and a CYP3A4 substrate;
     # both are ABCB1 substrates
     harvest = {

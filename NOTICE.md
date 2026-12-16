@@ -22,6 +22,8 @@ The inputs live under `knowledgebase/inputs/` (`paths.RAW_INPUTS`). They are not
 | `anatomogram/` | EMBL-EBI Expression Atlas anatomogram | CC BY 4.0 | Attribute EMBL-EBI |
 | `nlmixr2lib/` | nlmixr2lib, https://github.com/nlmixr2/nlmixr2lib | GPL | Records keep parameter values only. No model code or text is copied. |
 | ATC codes and DDD | WHO Collaborating Centre for Drug Statistics Methodology, Oslo, https://atcddd.fhi.no/ | https://atcddd.fhi.no/copyright_disclaimer/: reference the Centre; no commercial distribution; no changes | Outputs with ATC codes or DDD keep these terms |
+| Drug-interaction tables: substrates, inhibitors and inducers of CYP enzymes and transporters | FDA, https://www.fda.gov/drugs/drug-interactions-labeling/drug-development-and-drug-interactions-table-substrates-inhibitors-and-inducers | Public domain (a work of the U.S. Government). Read by `inputs/fda_ddi.py`; the public build's replacement for DrugBank's actor lists (`open_actors.py`) |
+| ChEMBL drug metabolism and mechanisms (`/metabolism`, `/mechanism`, `/target`) | ChEMBL, EMBL-EBI, https://www.ebi.ac.uk/chembl/ | CC BY-SA 3.0 Unported. Read by `inputs/chembl.py`; rows derived from it are share-alike and are listed in the site's `LICENSE` section 3d |
 | Wikipedia, Wikidata | Wikimedia | Wikipedia text: CC BY-SA 4.0. Wikidata: CC0 1.0 | Summaries adapted from Wikipedia are CC BY-SA 4.0 |
 | Papers (PDF, XML, supplements) | Publishers, PubMed Central, Europe PMC | Each paper's licence | Full texts are redistributed only when the paper's licence allows it (`export/zenodo_pack.py`) |
 

@@ -2068,11 +2068,9 @@ def _render_adr_section(a, slug: str) -> str:
 
 def _render_sites_section(a: Artifacts, slug: str) -> str:
     from pharmacolib import adme_sites as _adme
-    h = _adme_harvest()
-    if not h:
-        return ""
-    # the public build shows only the paper-derived PGx rows (publish_profile)
-    h = _adme.published(h)
+    # DrugBank's actor lists in the local build; in the public build they are replaced by
+    # the FDA tables and ChEMBL (open_actors), so an empty harvest is not an empty section
+    h = _adme.published(_adme_harvest())
     try:
         rows = _adme.drug_sites(_slug(slug), harvest=h)
     except Exception:
@@ -2085,17 +2083,18 @@ def _render_sites_section(a: Artifacts, slug: str) -> str:
         if not r.get("tissue"):
             continue
         key = (r["process"], r["tissue"])
-        g = agg.setdefault(key, {"actors": {}, "w": 0, "text": False})
+        g = agg.setdefault(key, {"actors": {}, "w": 0, "text": False, "ev": set()})
         g["w"] = max(g["w"], _adme.EVIDENCE_WEIGHT.get(r["evidence"], 1))
+        g["ev"].add(r["evidence"])
         if r.get("actor"):
             g["actors"].setdefault(r["actor"], set()).add(str(r.get("role") or ""))
         elif r.get("evidence") == "drugbank_text":
             g["text"] = True
     unmapped = sorted({f"{r['actor']} ({r['role']})" for r in rows if r.get("actor") and not r.get("tissue")})
     order = {p: i for i, p in enumerate(_adme.PROCESSES)}
-    tier = {3: "DrugBank actor", 2: "PGx paper", 1: "DrugBank ADME"}
-    lead = ("Tissue mappings from DrugBank molecular actors and paper-derived PGx genes. "
-            if h else "Tissue mappings from paper-derived PGx genes. ")
+    sources = sorted({r["evidence"] for r in rows},
+                     key=lambda e: -_adme.EVIDENCE_WEIGHT.get(e, 1))
+    lead = ("Tissue mappings from " + _txt(_adme.sources_sentence(sources)) + ". ") if sources else ""
     L = ["## ADME sites", "",
          lead +
          f"Compare drugs in [Sites & interactions](sites?drugs={_txt(_slug(slug))}).", "",
@@ -2106,7 +2105,9 @@ def _render_sites_section(a: Artifacts, slug: str) -> str:
         if not acts and g["text"]:
             # the site is STATED in DrugBank's ADME text; its wording is not republished
             acts = "<sub>named in DrugBank's ADME text</sub>"
-        L.append(f"| {_txt(proc) if proc else '—'} | {_txt(tissue)} | {acts or '—'} | {tier.get(g['w'], '')} |")
+        ev = sorted(g["ev"], key=lambda e: -_adme.EVIDENCE_WEIGHT.get(e, 1))
+        label = _adme.EVIDENCE_LABEL.get(ev[0], "") if ev else ""
+        L.append(f"| {_txt(proc) if proc else '—'} | {_txt(tissue)} | {acts or '—'} | {_txt(label)} |")
     if unmapped:
         L += ["", f"<sub>Actors without a tissue in the table: {_txt(', '.join(unmapped))}.</sub>"]
     L.append("")
