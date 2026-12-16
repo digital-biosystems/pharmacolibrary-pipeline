@@ -141,8 +141,24 @@ _SELF_WORDS = re.compile(r"^(?:it|its|the\s+drug|the\s+active\s+\w+|this\s+\w+|"
 _SELF_START = re.compile(r"^(?:it|the\s+drug|this\s+(?:drug|product|medicine)|"
                          r"the\s+(?:parent|unchanged)\s+(?:drug|compound))\b", re.I)
 _DOSE_FORM = re.compile(r"\b(?:tablets?|capsules?|injections?|solutions?|suspensions?|"
-                        r"oral|intravenous|extended[- ]release|hydrochloride|sulfate|sodium|"
-                        r"maleate|besylate|tartrate|mesylate|citrate|fumarate|succinate)\b", re.I)
+                        r"oral|intravenous|extended[- ]release)\b", re.I)
+# the salt, ester or hydrate a label puts after the name: 'clopidogrel bisulfate' is the
+# clopidogrel label, and the ingredient the KB calls 'clopidogrel'
+_SALT = re.compile(
+    r"\s+(?:bi)?(?:hydrochloride|hydrobromide|hydroiodide|sulfate|sulphate|bisulfate|"
+    r"phosphate|diphosphate|acetate|maleate|besylate|benzoate|tartrate|bitartrate|mesylate|"
+    r"citrate|fumarate|hemifumarate|succinate|malate|lactate|gluconate|nitrate|bromide|"
+    r"chloride|iodide|carbonate|bicarbonate|salicylate|stearate|palmitate|pamoate|tosylate|"
+    r"napsylate|xinafoate|furoate|propionate|dipropionate|valerate|acetonide|pivalate|"
+    r"sodium|potassium|calcium|magnesium|meglumine|tromethamine|trometamol|olamine|"
+    r"di|mono|tri|hemi|sesqui)?(?:hydrate|anhydrous)?$", re.I)
+
+
+def _base_name(ingredient: str) -> str:
+    """'clopidogrel bisulfate' -> 'clopidogrel'. The salt is dropped once only, so a name
+    whose own last word is a salt word is not eaten twice."""
+    out = _SALT.sub("", _norm(ingredient)).strip()
+    return out or _norm(ingredient)
 # sentences are split on a full stop that is not inside a number or an abbreviation
 _SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z0-9(])")
 
@@ -464,20 +480,35 @@ def _get(session, params: dict, *, timeout: float, delay: float) -> dict:
     return r.json()
 
 
+def prose_length(label: dict) -> int:
+    """How much interaction prose a label carries. Among the labels of one ingredient the
+    fullest is the one to read: a repackager's OTC Drug Facts sheet names the ingredient and
+    states nothing about its enzymes, while the prescribing information has section 12.3."""
+    return sum(len(t) for section in SECTIONS for t in (label.get(section) or ()))
+
+
 def label_for(session, name: str, *, timeout: float = 30, delay: float = 0.3,
               counts: dict | None = None) -> dict | None:
-    """The newest single-ingredient label whose generic name is *name*, or None. A label that
-    names more than one active ingredient is refused and counted as 'combination': nothing in
+    """The single-ingredient label of *name* that carries the most interaction prose, or None.
+    The ingredient may be written as a salt of the name ('clopidogrel bisulfate'). A label
+    naming more than one active ingredient is refused and counted as 'combination': nothing in
     its prose says which ingredient a sentence is about."""
     q = f'openfda.generic_name:"{urllib.parse.quote(name)}"'
-    d = _get(session, {"search": q, "limit": 10, "sort": "effective_time:desc"},
+    d = _get(session, {"search": q, "limit": 25, "sort": "effective_time:desc"},
              timeout=timeout, delay=delay)
+    want = name.lower()
+    best = None
     combination = False
     for label in d.get("results") or ():
         ing = ingredients(label)
-        if ing == [name.lower()]:
-            return label
-        combination = combination or (name.lower() in ing and len(ing) > 1)
+        if len(ing) == 1 and (ing[0] == want or _base_name(ing[0]).lower() == want):
+            if best is None or prose_length(label) > prose_length(best):
+                best = label
+            continue
+        combination = combination or (len(ing) > 1 and
+                                      any(_base_name(x).lower() == want for x in ing))
+    if best is not None:
+        return best
     if combination and counts is not None:
         counts["combination"] = counts.get("combination", 0) + 1
     return None

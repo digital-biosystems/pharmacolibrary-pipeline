@@ -200,3 +200,35 @@ def test_the_cache_is_keyed_by_label_version_prompt_and_model(tmp_path):
     again = L.llm_pass([("taletrectinib", key, cands)], tmp_path,
                        make_backend_fn=lambda: back, workers=1, counts=counts)
     assert again == first and len(back.asked) == 1 and counts["llm_cached"] == 1
+
+
+def test_a_salt_of_the_name_is_the_same_ingredient():
+    assert L._base_name("clopidogrel bisulfate") == "clopidogrel"
+    assert L._base_name("metoprolol succinate") == "metoprolol"
+    assert L._base_name("esomeprazole magnesium") == "esomeprazole"
+    assert L._base_name("ibuprofen") == "ibuprofen"
+    # a name that is itself a salt word is not eaten
+    assert L._base_name("sodium") == "sodium"
+
+
+def test_the_fullest_label_of_an_ingredient_is_the_one_read():
+    thin = {"openfda": {"generic_name": ["IBUPROFEN"]}, "drug_interactions": ["Ask a doctor."]}
+    full = {"openfda": {"generic_name": ["IBUPROFEN"]},
+            "clinical_pharmacology": ["Ibuprofen is metabolized by CYP2C9. " * 20]}
+    assert L.prose_length(full) > L.prose_length(thin)
+
+    class Session:
+        def get(self, *a, **k):
+            class R:
+                status_code = 200
+
+                @staticmethod
+                def json():
+                    return {"results": [thin, full]}
+
+                @staticmethod
+                def raise_for_status():
+                    return None
+            return R()
+
+    assert L.label_for(Session(), "ibuprofen", delay=0) is full
