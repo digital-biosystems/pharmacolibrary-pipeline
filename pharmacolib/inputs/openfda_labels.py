@@ -40,8 +40,12 @@ these hold; everything else is dropped rather than guessed:
 writes openfda-labels-<date>.json into the raw inputs, shaped like `inputs.fda_ddi`'s snapshot
 so `open_actors` can read it the same way.
 
-Rate limit: without an API key openFDA allows 1,000 requests a day per IP; one request covers
-one ingredient. Set OPENFDA_API_KEY for 120,000.
+Rate limit: without an API key openFDA allows 1,000 requests a day per IP and 40 a minute; one
+request covers one ingredient. A key raises that to 120,000 a day and 240 a minute. The key is
+read from OPENFDA_API_KEY, else the private file OPENFDA_API_KEY_FILE (default
+~/.config/pharmacolibrary/openfda_api_key, mode 600, outside the repository), the same way
+`literature.fetch_pubmed` reads the NCBI key, so a queued run uses it without the key passing
+through a script or a log.
 """
 from __future__ import annotations
 
@@ -59,6 +63,9 @@ import requests
 from pharmacolib import paths, tls
 
 API = "https://api.fda.gov/drug/label.json"
+# openFDA's own pacing: 240 requests a minute with a key, 40 without
+DELAY_WITH_KEY = 0.26
+DELAY_NO_KEY = 1.6
 SOURCE = "FDA product labels (openFDA, api.fda.gov/drug/label)"
 LICENCE = "public domain (CC0 1.0, https://open.fda.gov/license)"
 # the label sections that carry interaction prose; order matters only for the quote
@@ -221,17 +228,33 @@ def extract(text: str, drug: str, *, other_names: set | None = None,
 
 # ── fetching ───────────────────────────────────────────────────────────────────────────────
 
+def api_key() -> str:
+    """OPENFDA_API_KEY, else the private key file. Never logged, never written to a snapshot."""
+    k = os.environ.get("OPENFDA_API_KEY", "").strip()
+    if k:
+        return k
+    f = Path(os.environ.get("OPENFDA_API_KEY_FILE") or
+             Path.home() / ".config" / "pharmacolibrary" / "openfda_api_key")
+    try:
+        return f.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
 def _get(session, params: dict, *, timeout: float, delay: float) -> dict:
     time.sleep(delay)
-    key = os.environ.get("OPENFDA_API_KEY")
+    key = api_key()
     if key:
         params = {**params, "api_key": key}
     r = session.get(API, params=params, timeout=timeout, verify=tls.verify())
     if r.status_code == 404:                       # openFDA says 'no matches' with a 404
         return {}
     if r.status_code == 429:
-        raise RuntimeError("openFDA rate limit reached (1,000 requests a day without a key); "
-                           "set OPENFDA_API_KEY or try again tomorrow")
+        raise RuntimeError(
+            "openFDA rate limit reached (%s); try again later"
+            % ("120,000 requests a day with a key" if key else
+               "1,000 requests a day without a key: put one in "
+               "~/.config/pharmacolibrary/openfda_api_key"))
     r.raise_for_status()
     return r.json()
 
@@ -264,8 +287,10 @@ def rows_of_label(label: dict, drug: str, other_names: set, counts: dict) -> lis
 
 
 def download(names: list[str], out_dir: Path | None = None, *, timeout: float = 30,
-             delay: float = 0.3, write: bool = True) -> dict:
+             delay: float | None = None, write: bool = True) -> dict:
     """Fetch a label per name and extract its rows. Returns the payload."""
+    if delay is None:
+        delay = DELAY_WITH_KEY if api_key() else DELAY_NO_KEY
     from pharmacolib.open_actors import kb_index
     out_dir = Path(out_dir) if out_dir else paths.raw_inputs_root() / "openfda_labels"
     kb_names, _ = kb_index()
@@ -284,8 +309,9 @@ def download(names: list[str], out_dir: Path | None = None, *, timeout: float = 
             continue
         counts["labels"] += 1
         rows += rows_of_label(label, name, other - {name}, counts)
-        if i % 25 == 0:
-            print(f"[openfda] {i}/{len(names)} names, {len(rows)} rows", flush=True)
+        if i % 100 == 0:
+            print(f"[openfda] {i}/{len(names)} names, {counts['labels']} labels, "
+                  f"{len(rows)} rows", flush=True)
     payload = {"source": SOURCE, "url": API, "licence": LICENCE,
                "retrieved": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                "names_tried": len(names), "counts": counts, "rows": rows}
@@ -296,6 +322,30 @@ def download(names: list[str], out_dir: Path | None = None, *, timeout: float = 
         print(f"[openfda] {len(rows)} rows over {len({r['drug'] for r in rows})} drugs "
               f"({counts}) -> {out}")
     return payload
+
+
+def adme_names(adme_sqlite: Path, *, min_rows: int = 0) -> list[str]:
+    """The generic names of the drugs an ADME sites database covers, so the reader asks the
+    labels about exactly the drugs the site can show. *min_rows* keeps only drugs that already
+    carry at least that many actor rows."""
+    import sqlite3
+    db = Path(adme_sqlite)
+    if db.is_dir():
+        db = sorted(db.glob("adme-*.sqlite"))[-1]
+    c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    if min_rows:
+        sql = ("SELECT d.generic_name FROM adme_drug d JOIN adme_actor a ON a.drug_slug = d.slug"
+               " GROUP BY d.slug HAVING COUNT(*) >= ?")
+        rows = c.execute(sql, (min_rows,)).fetchall()
+    else:
+        rows = c.execute("SELECT generic_name FROM adme_drug").fetchall()
+    out, seen = [], set()
+    for (name,) in rows:
+        name = _norm(name)
+        if name and name.lower() not in seen:
+            seen.add(name.lower())
+            out.append(name)
+    return sorted(out)
 
 
 def latest(out_dir: Path | None = None) -> dict:
@@ -349,7 +399,15 @@ def main(argv=None) -> int:
     ap.add_argument("--sample", type=int, default=50, help="how many KB drugs to try")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--out", type=Path, default=None)
-    ap.add_argument("--delay", type=float, default=0.3)
+    ap.add_argument("--delay", type=float, default=None,
+                    help="seconds between requests (default: %.2f with a key, %.1f without)"
+                         % (DELAY_WITH_KEY, DELAY_NO_KEY))
+    ap.add_argument("--adme", type=Path, nargs="?", metavar="ADME_SQLITE",
+                    const=Path("../pharmacolibrary-docs/data"),
+                    help="take the names from an ADME sites database (a folder takes its newest)")
+    ap.add_argument("--min-rows", type=int, default=0,
+                    help="with --adme, only drugs that already carry this many actor rows")
+    ap.add_argument("--limit", type=int, default=0, help="stop after this many names")
     ap.add_argument("--evaluate", type=Path, metavar="ADME_SQLITE", nargs="?", const=Path(
         "../pharmacolibrary-docs-local/data"), help="score the newest snapshot against DrugBank")
     a = ap.parse_args(argv)
@@ -366,12 +424,17 @@ def main(argv=None) -> int:
         return 0
     if a.names:
         names = [n.strip() for n in a.names.split(",") if n.strip()]
+    elif a.adme:
+        names = adme_names(a.adme, min_rows=a.min_rows)
+        print(f"[openfda] {len(names)} drug names from {a.adme}")
     else:
         import random
         from pharmacolib.open_actors import kb_index
         kb, _ = kb_index()
         random.seed(a.seed)
         names = sorted(random.sample(sorted(kb), min(a.sample, len(kb))))
+    if a.limit:
+        names = names[:a.limit]
     download(names, a.out, delay=a.delay)
     return 0
 
