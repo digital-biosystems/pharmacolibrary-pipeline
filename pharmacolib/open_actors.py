@@ -14,9 +14,13 @@ adme_actor rows and the "ADME sites" section — through the same gene-to-tissue
                      (CC BY-SA 3.0)      and UniProt accession; human targets only
 
 What it does NOT do: it does not infer a gene from a vague enzyme name. ChEMBL writes
-"CYP3A", "Cytochrome P450s" or "P450" where the family is known but the member is not; such a
-row keeps the name verbatim and no tissue, exactly as an unmapped DrugBank actor did, rather
-than being promoted to CYP3A4. The FDA tables' in-vitro probe rows are kept and marked
+"Cytochrome P450s" or "P450", and the FDA tables name whole families; such a row keeps the
+name verbatim and no tissue, exactly as an unmapped DrugBank actor did. The one exception is
+GENE_FAMILIES: a family whose members the FDA itself spells out elsewhere in the same tables
+("CYP3A" in the clinical index tables 2-1..2-3 is "CYP3A4/5" in the in-vitro tables 1-2, 1-3)
+is expanded to those members, and the source keeps the wording of the cell it came from. A
+cell that names several proteins ("SLCO1B1, SLCO1B3", "CYP3A4/5") becomes one row per gene,
+so each reaches its own tissue and can meet the same gene of another drug. The FDA tables' in-vitro probe rows are kept and marked
 "in vitro"; the clinical index tables are marked "clinical" and weigh more.
 
 Coverage is much smaller than DrugBank's: the FDA page names ~98 compounds and ChEMBL's
@@ -39,16 +43,23 @@ from pharmacolib.inputs import fda_ddi as _fda
 EVIDENCE = ("fda_ddi", "chembl_metabolism", "chembl_mechanism")
 
 # A source's own name for an actor -> the gene symbol the hand table uses. Only exact,
-# unambiguous aliases belong here; a family name without a member does not.
+# unambiguous aliases belong here; a family name without a member goes in GENE_FAMILIES.
 GENE_ALIASES = {
     "P-GP": "ABCB1", "P-GLYCOPROTEIN": "ABCB1", "MDR1": "ABCB1",
     "BCRP": "ABCG2", "BSEP": "ABCB11",
     "OATP1B1": "SLCO1B1", "OATP1B3": "SLCO1B3", "OATP2B1": "SLCO2B1",
     "OAT1": "SLC22A6", "OAT3": "SLC22A8", "OCT1": "SLC22A1", "OCT2": "SLC22A2",
-    "MATE1": "SLC47A1", "MATE2-K": "SLC47A2", "MATE2K": "SLC47A2",
+    "MATE1": "SLC47A1", "MATE2-K": "SLC47A2", "MATE2K": "SLC47A2", "MATE-2K": "SLC47A2",
     "PEPT1": "SLC15A1", "PEPT2": "SLC15A2", "NTCP": "SLC10A1",
     "ENT1": "SLC29A1", "MRP2": "ABCC2", "MRP4": "ABCC4",
 }
+# A family name -> the members the source itself names elsewhere. The FDA writes "CYP3A" in
+# the clinical index tables (2-1 substrates, 2-2 inhibitors, 2-3 inducers) and "CYP3A4/5" in
+# the in-vitro tables (1-2, 1-3) for the same enzymes, so a "CYP3A" row that stayed verbatim
+# never met a "CYP3A4/5" row: midazolam (a CYP3A substrate) and itraconazole (a CYP3A4/5
+# inhibitor) shared no actor. Only families this narrow belong here. "P450" and
+# "Cytochrome P450s" name no member and stay verbatim.
+GENE_FAMILIES = {"CYP3A": ("CYP3A4", "CYP3A5")}
 # ChEMBL action_type -> the role vocabulary of adme_sites._ROLE
 _ACTION_ROLE = {"INHIBITOR": "inhibitor", "ANTAGONIST": "target", "AGONIST": "target",
                 "PARTIAL AGONIST": "target", "INVERSE AGONIST": "target", "BLOCKER": "blocker",
@@ -75,9 +86,40 @@ def gene_symbol(name: str) -> str | None:
     return n if _GENE_RE.match(n) else None
 
 
+# the tail of a slash list, written without its stem: 'CYP3A4/5' is CYP3A4 and CYP3A5,
+# 'SLC47A1/2' is SLC47A1 and SLC47A2
+_STEM_RE = re.compile(r"^(?P<stem>[A-Z]+[0-9]*[A-Z]*)(?P<num>[0-9]+)$")
+
+
 def split_enzymes(name: str) -> list[str]:
-    """ChEMBL writes several enzymes in one field: 'CYP3A4/CYP3A5', 'CYP2C9, CYP2C19'."""
-    return [p for p in (x.strip() for x in re.split(r"[/,;+&]| and ", str(name or ""))) if p]
+    """The proteins a source names in one field: 'CYP3A4/CYP3A5', 'CYP2C9, CYP2C19',
+    'SLCO1B1, SLCO1B3'. A part that is only a number continues the part before it, as the
+    FDA's 'CYP3A4/5' does."""
+    parts = [p for p in (x.strip() for x in re.split(r"[/,;+&]| and ", str(name or ""))) if p]
+    out: list[str] = []
+    for part in parts:
+        if part.isdigit() and out:
+            m = _STEM_RE.match(out[-1].upper())
+            if m:
+                out.append(m.group("stem") + part)
+                continue
+        out.append(part)
+    return out
+
+
+def genes_of(name: str) -> list[str]:
+    """Every gene symbol a source's actor cell names, in order and without repeats: each part
+    of a list, each alias resolved, each GENE_FAMILIES family expanded to its members. A part
+    that resolves to nothing is kept verbatim, so an unmapped actor is still a row."""
+    out: list[str] = []
+    for part in split_enzymes(name) or [str(name or "").strip()]:
+        if not part:
+            continue
+        sym = gene_symbol(part)
+        for g in GENE_FAMILIES.get(sym or part.upper(), (sym or part,)):
+            if g not in out:
+                out.append(g)
+    return out
 
 
 # ── the KB's own keys ──────────────────────────────────────────────────────────────────────
@@ -114,13 +156,18 @@ def _fda_rows(payload: dict, names: dict) -> list[tuple]:
         slug = names.get(str(r.get("drug") or "").strip().lower())
         if not slug:
             continue
-        gene = gene_symbol(r.get("gene") or "") or str(r.get("gene") or r.get("actor") or "")
+        cell = str(r.get("gene") or r.get("actor") or "")
+        genes = genes_of(cell) or [cell]
         src = f"FDA table {r.get('table')}"
         if r.get("strength"):
             src += f", {r['strength']}"
         if r.get("setting"):
             src += f" ({r['setting']})"
-        out.append((slug, gene, None, r.get("kind"), r.get("role"), "fda_ddi", src, url))
+        # the cell's own wording, when it is not the gene symbol written here
+        if cell and cell not in genes:
+            src += f" [{cell}]"
+        for gene in genes:
+            out.append((slug, gene, None, r.get("kind"), r.get("role"), "fda_ddi", src, url))
     return out
 
 
@@ -136,8 +183,7 @@ def _chembl_metabolism_rows(payload: dict, targets: dict, chembl: dict) -> list[
         if not slug:
             continue
         t = targets.get(str(r.get("target_chembl_id") or ""), {})
-        for part in split_enzymes(r["enzyme_name"]):
-            gene = gene_symbol(part) or part
+        for gene in genes_of(r["enzyme_name"]):
             out.append((slug, gene, t.get("uniprot"), "enzyme", "substrate", "chembl_metabolism",
                         f"{rel} metabolism",
                         f"https://www.ebi.ac.uk/chembl/compound_report_card/{r['drug_chembl_id']}/"))

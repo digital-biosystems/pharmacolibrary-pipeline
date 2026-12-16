@@ -78,6 +78,43 @@ def test_a_transporter_alias_becomes_its_gene_and_a_family_name_stays_unmapped()
     assert open_actors.split_enzymes("CYP3A4/CYP3A5") == ["CYP3A4", "CYP3A5"]
 
 
+def test_a_cell_naming_several_proteins_becomes_one_gene_each():
+    # the FDA writes a list in one cell; each protein has its own tissue and must be its own row
+    assert open_actors.genes_of("SLCO1B1, SLCO1B3") == ["SLCO1B1", "SLCO1B3"]
+    assert open_actors.genes_of("MATE1, MATE-2K") == ["SLC47A1", "SLC47A2"]
+    # 'CYP3A4/5' is CYP3A4 and CYP3A5: the tail continues the stem of the part before it
+    assert open_actors.genes_of("CYP3A4/5") == ["CYP3A4", "CYP3A5"]
+    assert open_actors.split_enzymes("CYP3A4/5") == ["CYP3A4", "CYP3A5"]
+
+
+def test_the_cyp3a_family_meets_the_cyp3a4_5_rows_of_the_same_tables():
+    # the FDA's clinical index tables say CYP3A where its in-vitro tables say CYP3A4/5
+    assert open_actors.genes_of("CYP3A") == ["CYP3A4", "CYP3A5"]
+    assert open_actors.genes_of("CYP3A4/5") == open_actors.genes_of("CYP3A")
+
+
+def test_a_family_that_names_no_member_is_still_kept_verbatim():
+    assert open_actors.genes_of("Cytochrome P450s") == ["Cytochrome P450s"]
+    assert open_actors.genes_of("P450") == ["P450"]
+
+
+def test_fda_rows_split_a_list_cell_and_keep_its_wording():
+    payload = {"url": "https://fda.example/ddi", "rows": [
+        {"drug": "Midazolam", "actor": "CYP3A", "gene": "CYP3A", "role": "substrate",
+         "setting": "clinical", "strength": None, "table": "2-1", "kind": "enzyme"},
+        {"drug": "Itraconazole", "actor": "CYP3A4/5", "gene": "CYP3A4/5", "role": "inhibitor",
+         "setting": "in vitro", "strength": None, "table": "1-2", "kind": "enzyme"}]}
+    rows = open_actors._fda_rows(payload, {"midazolam": "midazolam", "itraconazole": "itraconazole"})
+    assert [(r[0], r[1], r[4]) for r in rows] == [
+        ("midazolam", "CYP3A4", "substrate"), ("midazolam", "CYP3A5", "substrate"),
+        ("itraconazole", "CYP3A4", "inhibitor"), ("itraconazole", "CYP3A5", "inhibitor")]
+    # the cell's own wording stays in the source, so the row still says what the FDA printed
+    assert rows[0][6] == "FDA table 2-1 (clinical) [CYP3A]"
+    assert rows[2][6] == "FDA table 1-2 (in vitro) [CYP3A4/5]"
+    # the victim's substrate gene and the perpetrator's inhibitor gene are now the same string
+    assert {r[1] for r in rows if r[0] == "midazolam"} == {r[1] for r in rows if r[0] == "itraconazole"}
+
+
 # ── the rows ───────────────────────────────────────────────────────────────────────────────
 
 FDA_PAYLOAD = {"url": "https://fda.example/ddi", "rows": [

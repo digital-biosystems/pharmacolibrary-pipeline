@@ -511,6 +511,12 @@ def tissue_matrix(drugs: list[str], *, harvest: dict | None = None, processes=PR
     return df
 
 
+# evidence whose role (substrate / inhibitor / inducer) is a curated drug-to-actor statement:
+# DrugBank's lists in a local build, the FDA tables and ChEMBL in the public one. paper_pgx
+# names a gene without such a role, so it cannot make a DDI candidate.
+_ACTOR_EVIDENCE = ("drugbank_actor", "fda_ddi", "chembl_metabolism", "chembl_mechanism")
+
+
 def shared_actors(drugs: list[str], *, harvest: dict | None = None) -> list[dict]:
     """Every actor two of the drugs share, with both roles — the DDI candidates. A row is a
     'ddi_candidate' when one drug is a substrate and the other an inhibitor or inducer of
@@ -520,7 +526,7 @@ def shared_actors(drugs: list[str], *, harvest: dict | None = None) -> list[dict
     by_actor: dict = defaultdict(dict)
     for drug in drugs:
         for r in drug_sites(drug, harvest=h):
-            if r["actor"] and r["evidence"] == "drugbank_actor":
+            if r["actor"] and r["evidence"] in _ACTOR_EVIDENCE:
                 by_actor[r["actor"]].setdefault(drug, set()).add(r["role"])
     out = []
     for actor, per_drug in by_actor.items():
