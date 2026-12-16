@@ -35,7 +35,23 @@ these hold; everything else is dropped rather than guessed:
                      is dropped (SKIPPED['vague_actor']).
 
     python -m pharmacolib.inputs.openfda_labels --sample 150     # fetch and write a snapshot
+    python -m pharmacolib.inputs.openfda_labels --adme --llm     # + the model's second pass
     python -m pharmacolib.inputs.openfda_labels --evaluate       # score it against DrugBank
+
+--llm adds a second pass over what the patterns refuse. Measured on 25 labels, 254 sentences
+name both the drug and an actor and the patterns convert 37 of them; of the 217 left, 100 are
+a coadministration clause and 20 a bare result. Those carry the rows the public build most
+needs, and no pattern can reach them, because the role word belongs to the OTHER drug:
+
+    "Taletrectinib C max decreased by 42% and AUC by 86% following concomitant administration
+     of rifampin (strong CYP3A and P-gp inducer)."           -> taletrectinib: CYP3A substrate
+    "Effect of Capivasertib on UGT1A1 Substrates: TRUQAP is predicted to increase raltegravir
+     (UGT1A1 substrate) AUC by up to 1.7-fold."               -> capivasertib: UGT1A1 inhibitor
+
+The model reads only those leftover sentences, one call per label, and may answer only with
+the genes the sentence itself names (llm_rows checks every one against the sentence and drops
+the rest). Its rows carry pattern 'llm', basis 'stated' or 'inferred', and the sentence, so
+they stay separable from the pattern rows for ever after.
 
 writes openfda-labels-<date>.json into the raw inputs, shaped like `inputs.fda_ddi`'s snapshot
 so `open_actors` can read it the same way.
@@ -53,8 +69,10 @@ import argparse
 import json
 import os
 import re
+import threading
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -71,6 +89,7 @@ LICENCE = "public domain (CC0 1.0, https://open.fda.gov/license)"
 # the label sections that carry interaction prose; order matters only for the quote
 SECTIONS = ("clinical_pharmacology", "pharmacokinetics", "drug_interactions",
             "drug_and_or_laboratory_test_interactions")
+ROLES = ("substrate", "inhibitor", "inducer")
 
 # ── the actor vocabulary ───────────────────────────────────────────────────────────────────
 # What a label may call an ADME protein. The regex finds the candidate; open_actors.genes_of
@@ -226,6 +245,192 @@ def extract(text: str, drug: str, *, other_names: set | None = None,
     return rows
 
 
+# ── the model's second pass ────────────────────────────────────────────────────────────────
+# Bump on every prompt change: a cached answer written by an older prompt is read again by the
+# next run (and used until then).
+PROMPT_VERSION = 2
+# the lane this pass runs on: Ollama's public cloud, as scripts/runs/adme-text-llm-cloud.sh
+LLM_BACKEND = "ollama"
+LLM_MODEL = "glm-5.3-flash"
+LLM_URL = "https://ollama.com"
+
+SYSTEM = """You read sentences from the FDA product label of {drug} and report what each one
+says about which enzymes or transporters handle {drug}.
+
+Report a row ONLY for {drug} itself, never for another drug the sentence names.
+A row is (sentence, gene, role) where role is one of: substrate, inhibitor, inducer.
+
+Use these readings:
+* "{drug} is metabolized by GENE", "{drug} is a substrate of GENE" -> substrate, basis stated.
+* "{drug} inhibits GENE", "{drug} is an inducer of GENE" -> inhibitor / inducer, basis stated.
+* Another drug called an INHIBITOR of GENE raises {drug} exposure (AUC or Cmax up), or an
+  INDUCER of GENE lowers it -> {drug} is a SUBSTRATE of GENE, basis inferred.
+* {drug} raises the exposure of another drug called a SUBSTRATE of GENE -> {drug} is an
+  INHIBITOR of GENE; {drug} lowers it -> {drug} is an INDUCER of GENE, basis inferred.
+* A heading like "Effect of {drug} on GENE Substrates" followed by a rise in the other drug's
+  exposure -> {drug} is an INHIBITOR of GENE, basis inferred.
+
+Report NOTHING for a sentence that:
+* denies the effect ("does not inhibit", "is not a substrate", "no clinically meaningful
+  effect", "not expected to", "did not change"), including the denied part of a mixed
+  sentence. A sentence that denies some genes and affirms others gives rows for the affirmed
+  genes ONLY.
+* only predicts or recommends something, with no measured or stated handling of {drug}.
+* describes a different drug, or a metabolite of {drug} rather than {drug}.
+
+For each sentence you may use ONLY the genes listed with it. Use the gene exactly as listed.
+
+Answer with one row per line and NOTHING else, in this exact form:
+
+    <sentence number> | <gene> | <role> | <stated or inferred> | <strong, moderate, weak or ->
+
+For example:
+
+    3 | CYP3A4 | substrate | inferred | strong
+    7 | ABCB1 | inhibitor | stated | -
+
+Write no heading, no explanation and no empty rows. Write NONE on its own line if no sentence
+supports a row."""
+
+# glm-5.3-flash on Ollama's public cloud ignores format=<JSON Schema>: it answers in prose
+# whatever the schema says, so this pass asks for lines and parses lines. A JSON object is
+# accepted too, for a backend whose grammar-constrained decoding does work.
+# "3 | CYP3A4 | substrate | inferred | strong", and the same with the sentence echoed back:
+# "[0] Taletrectinib C max decreased ... | CYP3A5 | substrate". A line without a pipe is prose.
+_ROW_LINE = re.compile(r"^\s*\[?(?P<i>\d+)\]?\s*[|:]?\s*(?P<rest>.*\|.+)$")
+_cache_lock = threading.Lock()
+
+
+def parse_reply(raw: str) -> list[dict]:
+    """The model's answer as [{sentence, gene, role, basis, strength}], from either the line
+    form or a JSON object. Anything else in the text is ignored."""
+    text = str(raw or "")
+    start, end = text.find("{"), text.rfind("}")
+    if 0 <= start < end:
+        try:
+            d = json.loads(text[start:end + 1])
+            if isinstance(d.get("rows"), list):
+                return [x for x in d["rows"] if isinstance(x, dict)]
+        except ValueError:
+            pass
+    out = []
+    for line in text.splitlines():
+        m = _ROW_LINE.match(line)
+        if not m:
+            continue
+        parts = [p.strip() for p in m.group("rest").split("|")]
+        if len(parts) < 2:
+            continue
+        # a model that echoes the sentence first puts the gene after it: take the last fields
+        gene, role = parts[-2], parts[-1]
+        basis, strength = "", ""
+        if len(parts) >= 3 and parts[-1].lower() in {"stated", "inferred"}:
+            gene, role, basis = parts[-3], parts[-2], parts[-1]
+        elif len(parts) >= 4:
+            gene, role, basis, strength = parts[-4], parts[-3], parts[-2], parts[-1]
+        out.append({"sentence": int(m.group("i")), "gene": gene, "role": role,
+                    "basis": basis, "strength": strength})
+    return out
+
+
+def candidates(label: dict, drug: str, rows: list[dict]) -> list[tuple[str, list[str], str]]:
+    """[(sentence, the genes it names, section)] for the sentences that name *drug* and an
+    actor and that the patterns did NOT convert. These, and only these, go to the model."""
+    from pharmacolib.open_actors import genes_of
+    done = {r["quote"] for r in rows}
+    out = []
+    for section in SECTIONS:
+        for text in label.get(section) or ():
+            for sentence in sentences(text):
+                if drug.lower() not in sentence.lower() or sentence[:400] in done:
+                    continue
+                genes: list[str] = []
+                for actor in _ACTORS.findall(sentence):
+                    for g in genes_of(_norm(actor).replace(" ", "")):
+                        if g.upper() not in {"P450", "CYTOCHROME P450S"} and g not in genes:
+                            genes.append(g)
+                if genes:
+                    out.append((sentence, genes, section))
+    return out
+
+
+def _kind_of(gene: str) -> str:
+    return "enzyme" if re.match(r"(CYP|UGT|SULT|NAT|TPMT|DPYD|ALDH|ADH|CES)", gene, re.I)         else "transporter"
+
+
+def llm_rows(drug: str, cands: list[tuple[str, list[str], str]], *, make_backend_fn,
+             counts: dict | None = None) -> list[dict]:
+    """One call over a label's leftover sentences -> rows. A gene the sentence does not name
+    is dropped (so is a sentence index the model invents): the model chooses among the genes
+    the sentence states, it does not supply them."""
+    counts = counts if counts is not None else {}
+    if not cands:
+        return []
+    listing = "\n\n".join(
+        f"[{i}] genes: {', '.join(g)}\n{s[:600]}" for i, (s, g, _) in enumerate(cands))
+    try:
+        raw = make_backend_fn().complete(SYSTEM.format(drug=drug),
+                                         f"SENTENCES:\n{listing[:24000]}")
+    except Exception as e:
+        counts["llm_failed"] = counts.get("llm_failed", 0) + 1
+        print(f"[openfda]   {drug}: LLM call failed ({type(e).__name__})", flush=True)
+        return []
+    out: list[dict] = []
+    seen: set[tuple] = set()
+    for x in parse_reply(raw):
+        x = x or {}
+        try:
+            i = int(x.get("sentence"))
+        except (TypeError, ValueError):
+            counts["llm_bad_sentence"] = counts.get("llm_bad_sentence", 0) + 1
+            continue
+        if not 0 <= i < len(cands):
+            counts["llm_bad_sentence"] = counts.get("llm_bad_sentence", 0) + 1
+            continue
+        sentence, genes, section = cands[i]
+        gene = _norm(x.get("gene")).upper()
+        role = _norm(x.get("role")).lower()
+        if gene not in genes:
+            counts["llm_gene_not_in_sentence"] = counts.get("llm_gene_not_in_sentence", 0) + 1
+            continue
+        if role not in ROLES:
+            counts["llm_bad_role"] = counts.get("llm_bad_role", 0) + 1
+            continue
+        key = (gene, role, i)
+        if key in seen:
+            continue
+        seen.add(key)
+        strength = _norm(x.get("strength")).lower()
+        out.append({"drug": drug, "actor": gene, "gene": gene, "kind": _kind_of(gene),
+                    "role": role, "setting": "in vitro" if _IN_VITRO.search(sentence) else "clinical",
+                    "strength": strength if strength in {"strong", "moderate", "weak"} else None,
+                    "pattern": "llm",
+                    "basis": "inferred" if _norm(x.get("basis")).lower() == "inferred" else "stated",
+                    "section": section, "quote": sentence[:400]})
+    counts["llm_rows"] = counts.get("llm_rows", 0) + len(out)
+    return out
+
+
+def _cache_file(out_dir: Path) -> Path:
+    return Path(out_dir) / "llm-cache.json"
+
+
+def load_cache(out_dir: Path) -> dict:
+    try:
+        return json.loads(_cache_file(out_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def cache_key(label: dict, drug: str, model: str) -> str:
+    """A label version, the prompt and the model: the same three give the same rows, so a
+    rebuild asks nothing and the snapshot is reproducible."""
+    setid = (label.get("set_id") or label.get("id") or
+             (label.get("openfda") or {}).get("spl_set_id") or [""])
+    setid = setid[0] if isinstance(setid, list) else setid
+    return f"{setid or drug}|{label.get('version') or ''}|v{PROMPT_VERSION}|{model}"
+
+
 # ── fetching ───────────────────────────────────────────────────────────────────────────────
 
 def api_key() -> str:
@@ -287,8 +492,11 @@ def rows_of_label(label: dict, drug: str, other_names: set, counts: dict) -> lis
 
 
 def download(names: list[str], out_dir: Path | None = None, *, timeout: float = 30,
-             delay: float | None = None, write: bool = True) -> dict:
-    """Fetch a label per name and extract its rows. Returns the payload."""
+             delay: float | None = None, write: bool = True, make_backend_fn=None,
+             model: str = LLM_MODEL, workers: int = 4, force: bool = False) -> dict:
+    """Fetch a label per name and extract its rows. With *make_backend_fn* the sentences the
+    patterns refused go to the model in a second pass, one call per label, cached on disk.
+    Returns the payload."""
     if delay is None:
         delay = DELAY_WITH_KEY if api_key() else DELAY_NO_KEY
     from pharmacolib.open_actors import kb_index
@@ -298,6 +506,7 @@ def download(names: list[str], out_dir: Path | None = None, *, timeout: float = 
     session = requests.Session()
     counts = {"labels": 0, "combination": 0, "no_label": 0}
     rows: list[dict] = []
+    pending: list[tuple[str, str, list]] = []          # the model's work, after the fetching
     for i, name in enumerate(names, 1):
         try:
             label = label_for(session, name, timeout=timeout, delay=delay, counts=counts)
@@ -308,13 +517,24 @@ def download(names: list[str], out_dir: Path | None = None, *, timeout: float = 
             counts["no_label"] += 1
             continue
         counts["labels"] += 1
-        rows += rows_of_label(label, name, other - {name}, counts)
+        mine = rows_of_label(label, name, other - {name}, counts)
+        rows += mine
+        if make_backend_fn is not None:
+            cands = candidates(label, name, mine)
+            counts["llm_sentences"] = counts.get("llm_sentences", 0) + len(cands)
+            if cands:
+                pending.append((name, cache_key(label, name, model), cands))
         if i % 100 == 0:
             print(f"[openfda] {i}/{len(names)} names, {counts['labels']} labels, "
                   f"{len(rows)} rows", flush=True)
+    if pending:
+        rows += llm_pass(pending, out_dir, make_backend_fn=make_backend_fn, workers=workers,
+                         force=force, counts=counts)
     payload = {"source": SOURCE, "url": API, "licence": LICENCE,
                "retrieved": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                "names_tried": len(names), "counts": counts, "rows": rows}
+    if make_backend_fn is not None:
+        payload["llm"] = {"model": model, "prompt_version": PROMPT_VERSION}
     if write:
         out_dir.mkdir(parents=True, exist_ok=True)
         out = out_dir / f"openfda-labels-{date.today().isoformat()}.json"
@@ -346,6 +566,44 @@ def adme_names(adme_sqlite: Path, *, min_rows: int = 0) -> list[str]:
             seen.add(name.lower())
             out.append(name)
     return sorted(out)
+
+
+def llm_pass(pending: list[tuple[str, str, list]], out_dir: Path, *, make_backend_fn,
+             workers: int = 4, force: bool = False, counts: dict | None = None) -> list[dict]:
+    """The model's rows for every label with leftover sentences, cached by (label version,
+    prompt, model). The cache is written as the answers arrive, so a run that stops keeps what
+    it has read and the next one asks only for the rest."""
+    counts = counts if counts is not None else {}
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cache = load_cache(out_dir)
+    todo = [(d, k, c) for d, k, c in pending if force or k not in cache]
+    counts["llm_cached"] = len(pending) - len(todo)
+    print(f"[openfda] model pass: {len(todo)} labels to read, "
+          f"{counts['llm_cached']} already cached", flush=True)
+    done = [0]
+
+    def one(job):
+        drug, key, cands = job
+        got = llm_rows(drug, cands, make_backend_fn=make_backend_fn, counts=counts)
+        with _cache_lock:
+            cache[key] = got
+            done[0] += 1
+            if done[0] % 20 == 0:
+                _cache_file(out_dir).write_text(json.dumps(cache, indent=1, ensure_ascii=False)
+                                                + "\n", encoding="utf-8")
+                print(f"[openfda] model pass {done[0]}/{len(todo)}", flush=True)
+
+    if todo:
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            list(pool.map(one, todo))
+        with _cache_lock:
+            _cache_file(out_dir).write_text(json.dumps(cache, indent=1, ensure_ascii=False)
+                                            + "\n", encoding="utf-8")
+    out: list[dict] = []
+    for _, key, _ in pending:
+        out += cache.get(key) or []
+    return out
 
 
 def latest(out_dir: Path | None = None) -> dict:
@@ -408,6 +666,13 @@ def main(argv=None) -> int:
     ap.add_argument("--min-rows", type=int, default=0,
                     help="with --adme, only drugs that already carry this many actor rows")
     ap.add_argument("--limit", type=int, default=0, help="stop after this many names")
+    ap.add_argument("--llm", action="store_true",
+                    help="read the sentences the patterns refuse with a model as well")
+    ap.add_argument("--backend", default=LLM_BACKEND)
+    ap.add_argument("--model", default=LLM_MODEL)
+    ap.add_argument("--ollama-url", default=LLM_URL)
+    ap.add_argument("--workers", type=int, default=4, help="parallel model calls")
+    ap.add_argument("--force", action="store_true", help="re-read labels the cache already holds")
     ap.add_argument("--evaluate", type=Path, metavar="ADME_SQLITE", nargs="?", const=Path(
         "../pharmacolibrary-docs-local/data"), help="score the newest snapshot against DrugBank")
     a = ap.parse_args(argv)
@@ -435,7 +700,13 @@ def main(argv=None) -> int:
         names = sorted(random.sample(sorted(kb), min(a.sample, len(kb))))
     if a.limit:
         names = names[:a.limit]
-    download(names, a.out, delay=a.delay)
+    make_backend_fn = None
+    if a.llm:
+        from pharmacolib.pk.agent import make_backend
+        make_backend_fn = lambda: make_backend(a.backend, a.model, a.ollama_url)   # noqa: E731
+        print(f"[openfda] model pass on {a.backend}/{a.model} ({a.ollama_url})")
+    download(names, a.out, delay=a.delay, make_backend_fn=make_backend_fn, model=a.model,
+             workers=a.workers, force=a.force)
     return 0
 
 
