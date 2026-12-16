@@ -274,9 +274,14 @@ def _artifacts(page: Path, docs: Path):
     return b.Artifacts(paths.kb_root(), name), name
 
 
-def patch_drug_page(page: Path, docs: Path, changed: frozenset = frozenset()) -> list[str]:
+def patch_drug_page(page: Path, docs: Path, changed: frozenset = frozenset(), *,
+                    text_only: bool = False) -> list[str]:
     """Patch one drug page in place; returns what changed. changed: cached summary texts whose
-    public version differs (_changed_summaries)."""
+    public version differs (_changed_summaries).
+
+    text_only: for a site written from an earlier state of the KB (a release). About is
+    re-rendered only when it holds DrugBank's prose or the summary the KB caches now (else
+    'about_unmatched'), and the ADME sites table is edited as text, never re-rendered."""
     from pharmacolib.docs import build as b
     text = page.read_text(encoding="utf-8")
     new, did = _GROUPS_LINE.sub("", text), []
@@ -287,12 +292,20 @@ def patch_drug_page(page: Path, docs: Path, changed: frozenset = frozenset()) ->
     if span and (any(m in new[span[0]:span[1]] for m in _ABOUT_DRUGBANK)
                  or any(t in new[span[0]:span[1]] for t in _about_texts(new[span[0]:span[1]], changed))):
         a, name = _artifacts(page, docs)
+        if text_only and not _about_matches(a, new[span[0]:span[1]]):
+            did.append("about_unmatched")
+            span = None
+    if span and (any(m in new[span[0]:span[1]] for m in _ABOUT_DRUGBANK)
+                 or any(t in new[span[0]:span[1]] for t in _about_texts(new[span[0]:span[1]], changed))):
         about = b._render_about(a)
         body = (about.rstrip("\n") + "\n\n") if about else ""
         new = new[:span[0]] + body + new[span[1]:]
         did.append("about")
     span = _section(new, "## ADME sites", _sites_body)
-    if span and any(m in new[span[0]:span[1]] for m in _SITES_DRUGBANK):
+    if span and text_only and any(m in new[span[0]:span[1]] for m in _SITES_DRUGBANK):
+        new = new[:span[0]] + _sites_text_only(new[span[0]:span[1]]) + new[span[1]:]
+        did.append("sites")
+    elif span and any(m in new[span[0]:span[1]] for m in _SITES_DRUGBANK):
         if a is None:
             a, name = _artifacts(page, docs)
         sites = b._render_sites_section(a, name)
@@ -302,6 +315,38 @@ def patch_drug_page(page: Path, docs: Path, changed: frozenset = frozenset()) ->
     if new != text:
         page.write_text(new, encoding="utf-8")
     return did
+
+
+def _about_matches(a, section: str) -> bool:
+    """The About section holds DrugBank's own prose (replaced whatever the KB holds now), or the
+    summary the KB caches now, so re-rendering it changes nothing else."""
+    from pharmacolib import drug_about
+    if _ABOUT_DRUGBANK[1] in section:
+        return True
+    e = drug_about.about(a.dir) if getattr(a, "dir", None) else {}
+    return bool(e.get("text")) and e["text"] in section
+
+
+_SITES_LEAD = "Tissue mappings from DrugBank molecular actors"
+
+
+def _sites_text_only(section: str) -> str:
+    """An ADME sites section without its DrugBank rows, edited as text. A section left without
+    rows is removed."""
+    out = []
+    for line in section.splitlines(keepends=True):
+        if line.startswith("|") and "DrugBank" in line and not line.startswith("| process"):
+            continue
+        if line.startswith("<sub>Actors without a tissue"):      # actors named by DrugBank
+            continue
+        if line.startswith(_SITES_LEAD + " and "):
+            line = "Tissue mappings from " + line[len(_SITES_LEAD + " and "):]
+        elif line.startswith(_SITES_LEAD):
+            line = "Tissue mappings from paper-derived PGx genes" + line[len(_SITES_LEAD):]
+        out.append(line)
+    if not any(l.startswith("|") and not l.startswith(("| process", "|---")) for l in out):
+        return ""
+    return "".join(out)
 
 
 def _about_texts(section: str, changed: frozenset) -> list[str]:
@@ -335,8 +380,9 @@ def _changed_in(text: str, changed: frozenset) -> list[str]:
     return _about_texts(text[span[0]:span[1]], changed) if span else []
 
 
-def patch_pages(docs: Path, *, dry_run: bool = False) -> dict:
-    st = {"drug_pages": 0, "groups": 0, "about": 0, "sites": 0, "chip_pages": 0}
+def patch_pages(docs: Path, *, dry_run: bool = False, text_only: bool = False) -> dict:
+    st = {"drug_pages": 0, "groups": 0, "about": 0, "about_unmatched": 0, "sites": 0,
+          "chip_pages": 0}
     changed = frozenset(_changed_summaries())
     for page in _pages(docs, ("drugs", "toxins"), "README.md"):
         text = page.read_text(encoding="utf-8")
@@ -346,7 +392,7 @@ def patch_pages(docs: Path, *, dry_run: bool = False) -> dict:
         if dry_run:
             st["drug_pages"] += 1
             continue
-        did = patch_drug_page(page, docs, changed)
+        did = patch_drug_page(page, docs, changed, text_only=text_only)
         if did:
             st["drug_pages"] += 1
             for k in did:
@@ -431,7 +477,7 @@ def patch_modelica(lib: Path, *, dry_run: bool = False) -> dict:
 
 # ── driver ─────────────────────────────────────────────────────────────────────────────────
 
-def patch(docs: Path, *, dry_run: bool = False) -> dict:
+def patch(docs: Path, *, dry_run: bool = False, text_only: bool = False) -> dict:
     if not pp.is_public():
         raise RuntimeError("public_patch runs under the public profile only")
     data = docs / "data"
@@ -441,7 +487,7 @@ def patch(docs: Path, *, dry_run: bool = False) -> dict:
     return {"adme": adme,
             "knowledge": patch_knowledge(data, dry_run=dry_run),
             "query": patch_query(data, dry_run=dry_run),
-            "pages": patch_pages(docs, dry_run=dry_run)}
+            "pages": patch_pages(docs, dry_run=dry_run, text_only=text_only)}
 
 
 def main() -> int:
@@ -450,6 +496,9 @@ def main() -> int:
     ap.add_argument("--docs-dir", type=Path, help="site folder (default: the public site)")
     ap.add_argument("--dry-run", action="store_true",
                     help="count what would change; write nothing")
+    ap.add_argument("--text-only", action="store_true",
+                    help="a site written from an earlier KB state (a release): no section is "
+                         "re-rendered unless it holds the KB's current summary")
     ap.add_argument("--modelica", type=Path, metavar="LIB",
                     help="patch the About blocks of this Pharmacolibrary checkout instead of a site")
     args = ap.parse_args()
@@ -460,7 +509,7 @@ def main() -> int:
         return 1 if st["unmatched"] else 0
     from pharmacolib import paths
     docs = pp.check_docs_dir(args.docs_dir) if args.docs_dir else paths.docs_dir()
-    st = patch(docs, dry_run=args.dry_run)
+    st = patch(docs, dry_run=args.dry_run, text_only=args.text_only)
     for part, counts in st.items():
         print(f"[public-patch] {part}: " + ", ".join(f"{k}={v}" for k, v in counts.items()))
     if args.dry_run:

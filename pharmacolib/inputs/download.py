@@ -3,7 +3,7 @@
 pharmacolib.inputs.download — refresh raw input databases.
 
 Downloads / scrapes the source databases that feed build_kb:
-  - WHO ATC-DDD codes  (scraped from atcddd.fhi.no via data/inputs/atc_codes/atcd.py)
+  - WHO ATC-DDD codes  (from atcddd.fhi.no via pharmacolib.inputs.who_atc)
   - EMA authorised medicines + orphan designations (JSON from ema.europa.eu)
   - ClinPGx guideline data (zip archives from api.clinpgx.org)
   - T3DB toxins (toxins.xml.zip from t3db.ca)
@@ -15,7 +15,6 @@ Usage:
 import argparse
 import json
 import shutil
-import sys
 import zipfile
 from io import BytesIO
 from pathlib import Path
@@ -51,23 +50,12 @@ T3DB_URL = "https://www.t3db.ca/system/downloads/current/toxins.xml.zip"
 
 def scrape_atc(atc_dir: Path | None = None) -> Path:
     """
-    Run the WHO ATC-DDD scraper and copy the result to data/inputs/.
-
-    Calls scrape_all_atc() from data/inputs/atc_codes/atcd.py directly (no
-    os.chdir needed — the output_dir is passed as an absolute path).
-    Returns the path of the dated CSV in data/inputs/.
+    Download the WHO ATC-DDD index (pharmacolib.inputs.who_atc) and copy the result to
+    data/inputs/. Returns the path of the dated CSV in data/inputs/.
     """
+    from pharmacolib.inputs import who_atc
     atc_dir = Path(atc_dir) if atc_dir else INPUTS / "atc_codes"
-    output_dir = atc_dir / "output"
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    sys.path.insert(0, str(atc_dir))
-    try:
-        from atcd import scrape_all_atc
-        produced = Path(scrape_all_atc(output_dir=str(output_dir)))
-    finally:
-        sys.path.pop(0)
-
+    produced = who_atc.download(atc_dir / "output")
     date = produced.stem.replace("WHO ATC-DDD ", "").strip()
     dest = INPUTS / f"WHO_ATC-DDD_{date}.csv"
     shutil.copyfile(produced, dest)

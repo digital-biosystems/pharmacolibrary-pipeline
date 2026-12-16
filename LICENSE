@@ -4,9 +4,6 @@ third-party data and tools the pipeline uses but does not include, and the outpu
 their terms.
 
 Third-party files:
-  data/inputs/atc_codes/atcd.py      CC BY-NC-SA 4.0, adapted from https://github.com/fabkury/atcd
-                                     (Fabrício Kury); licence text in data/inputs/atc_codes/LICENSE.
-                                     Not for commercial use; adaptations must keep this licence.
   third_party/units_normalization/   MIT, Copyright (c) 2025 Vicky Smith; see its LICENSE.txt.
   data/inputs/pk_ontology/           pk_parameters.csv derived from PK_Parameter_Entity_Linking,
                                      MIT, Copyright (c) 2025 Vicky Smith; pd_endpoints.csv carries

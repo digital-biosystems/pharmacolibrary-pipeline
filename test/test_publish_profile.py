@@ -169,3 +169,16 @@ def test_patch_knowledge_keeps_open_passages_and_rebuilds_the_index(public, tmp_
     assert c.execute("SELECT docid FROM passage_fts WHERE passage_fts MATCH 'abstract'").fetchall() == [(2,)]
     c.close()
     assert public_patch.patch_knowledge(data)["file"] == meta["file"]   # idempotent
+
+
+def test_text_only_sites_keep_the_pgx_rows_and_drop_an_empty_section():
+    keep = ("## ADME sites\n\nTissue mappings from DrugBank molecular actors and paper-derived PGx "
+            "genes. Compare drugs.\n\n| process | tissue | actors (role) | evidence |\n|---|---|---|---|\n"
+            "| metabolism | liver | CYP3A4 (substrate) | DrugBank actor |\n"
+            "| metabolism | liver | CYP2C19 (pgx) | paper PGx |\n\n<sub>Actors without a tissue in the table: X.</sub>\n\n")
+    out = public_patch._sites_text_only(keep)
+    assert "DrugBank" not in out and "CYP2C19" in out and "Actors without" not in out
+    assert out.startswith("## ADME sites\n\nTissue mappings from paper-derived PGx genes. Compare drugs.")
+    empty = ("## ADME sites\n\nTissue mappings from DrugBank molecular actors and paper-derived PGx genes.\n\n"
+             "| process | tissue | actors (role) | evidence |\n|---|---|---|---|\n\n")
+    assert public_patch._sites_text_only(empty) == ""
