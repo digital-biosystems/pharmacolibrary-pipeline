@@ -87,8 +87,10 @@ def gene_symbol(name: str) -> str | None:
 
 
 # the tail of a slash list, written without its stem: 'CYP3A4/5' is CYP3A4 and CYP3A5,
-# 'SLC47A1/2' is SLC47A1 and SLC47A2
+# 'SLC47A1/2' is SLC47A1 and SLC47A2, 'CYP3A4/3A5' is CYP3A4 and CYP3A5
 _STEM_RE = re.compile(r"^(?P<stem>[A-Z]+[0-9]*[A-Z]*)(?P<num>[0-9]+)$")
+_PREFIX_RE = re.compile(r"^(?P<prefix>[A-Z]+)")
+_TAIL_RE = re.compile(r"^[0-9][A-Z0-9]*$")
 
 
 def split_enzymes(name: str) -> list[str]:
@@ -98,11 +100,18 @@ def split_enzymes(name: str) -> list[str]:
     parts = [p for p in (x.strip() for x in re.split(r"[/,;+&]| and ", str(name or ""))) if p]
     out: list[str] = []
     for part in parts:
-        if part.isdigit() and out:
-            m = _STEM_RE.match(out[-1].upper())
-            if m:
-                out.append(m.group("stem") + part)
-                continue
+        if out and _TAIL_RE.match(part.upper()):
+            prev = out[-1].upper()
+            if part.isdigit():                      # '5' after 'CYP3A4' -> CYP3A5
+                m = _STEM_RE.match(prev)
+                if m:
+                    out.append(m.group("stem") + part)
+                    continue
+            else:                                   # '3A5' after 'CYP3A4' -> CYP3A5
+                m = _PREFIX_RE.match(prev)
+                if m:
+                    out.append(m.group("prefix") + part.upper())
+                    continue
         out.append(part)
     return out
 

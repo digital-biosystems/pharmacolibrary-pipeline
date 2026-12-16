@@ -85,6 +85,9 @@ def test_a_cell_naming_several_proteins_becomes_one_gene_each():
     # 'CYP3A4/5' is CYP3A4 and CYP3A5: the tail continues the stem of the part before it
     assert open_actors.genes_of("CYP3A4/5") == ["CYP3A4", "CYP3A5"]
     assert open_actors.split_enzymes("CYP3A4/5") == ["CYP3A4", "CYP3A5"]
+    # a tail that carries its own letters takes only the prefix: 'CYP3A4/3A5', 'UGT1A1/1A9'
+    assert open_actors.genes_of("CYP3A4/3A5") == ["CYP3A4", "CYP3A5"]
+    assert open_actors.genes_of("UGT1A1/1A9") == ["UGT1A1", "UGT1A9"]
 
 
 def test_the_cyp3a_family_meets_the_cyp3a4_5_rows_of_the_same_tables():
