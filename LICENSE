@@ -1,5 +1,7 @@
 All files in this repository and in all subdirectories are licensed under the BSD 3-Clause License,
-except the third-party files listed below, which keep their own licences.
+except the third-party files listed below, which keep their own licences. NOTICE.md lists the
+third-party data and tools the pipeline uses but does not include, and the outputs that carry
+their terms.
 
 Third-party files:
   data/inputs/atc_codes/atcd.py      CC BY-NC-SA 4.0, adapted from https://github.com/fabkury/atcd

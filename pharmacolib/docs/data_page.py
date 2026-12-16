@@ -32,6 +32,44 @@ ZENODO_RECORDS = (
 )
 
 
+# The site's licences, in short; the docs repository's LICENSE and THIRD_PARTY_NOTICES.md hold
+# the full terms. Kept here so that rewriting data.md never drops it.
+_SITE_REPO = "https://github.com/pharmacolibrary/pharmacolibrary.github.io/blob/main"
+LICENCES = f"""## Licences
+
+This website has two licences. The full terms are in
+[`LICENSE`]({_SITE_REPO}/LICENSE).
+
+- **Code** (the site's HTML, JavaScript, CSS and scripts) is under the BSD 3-Clause License.
+- **Content** (the pages, extracted records, parameter files, model files, diagrams and the
+  data files the site loads) is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  Attribute it as "Pharmacolibrary (https://pharmacolibrary.github.io/)" and cite the paper
+  named on the home page.
+
+Neither licence covers third-party material, which keeps its owners' terms:
+
+- **ATC codes, ATC class names and Defined Daily Doses (DDD)** come from the
+  [WHO Collaborating Centre for Drug Statistics Methodology](https://atcddd.fhi.no/), Oslo,
+  Norway, ATC/DDD Index. They are used under the Centre's
+  [terms](https://atcddd.fhi.no/copyright_disclaimer/): use requires a reference to the Centre,
+  copying and distribution for commercial purposes is not allowed, and the material may not be
+  changed. Where a model's dose was not captured from its paper, the default dose shown is the
+  WHO ATC DDD for the route.
+- **Third-party software** on the site is listed with its licence in
+  [`THIRD_PARTY_NOTICES.md`]({_SITE_REPO}/THIRD_PARTY_NOTICES.md).
+  The simulation templates (FMU and WebAssembly) are GPL-3.0.
+- **Third-party tables in the ADME database** (the database behind
+  [Sites & interactions](#/sites)): the DrugBank actor rows and ADME body sites are under
+  DrugBank's own terms and are not licensed here for reuse; the ClinPGx rows and the guideline
+  recommendations are CC BY-SA 4.0. `LICENSE`, section 3d, names the tables.
+- **Other third-party data** is used under the terms its source sets, as noted where it
+  appears: Wikipedia excerpts (CC BY-SA 4.0), DrugBank, EMA medicine information, T3DB (free
+  for non-commercial use with attribution), ClinPGx/PharmGKB, CPIC and DPWG guidelines,
+  PubMed and Crossref metadata, and text or figures from papers (each under its paper's
+  licence).
+"""
+
+
 def render(docs_dir: Path | None = None) -> str:
     L = ["# Data & downloads", "",
          f"The data are published on Zenodo, release {ZENODO_VERSION}.", "",
@@ -52,6 +90,7 @@ def render(docs_dir: Path | None = None) -> str:
           "Cite the research dataset. The two source corpora are its supplements: each file keeps "
           "the licence of its paper, listed in `ATTRIBUTIONS.csv` and `MANIFEST.csv`. The "
           "non-commercial corpus is for non-commercial use only.", "",
+          LICENCES,
           "> These are research data extracted by software from published papers. They are not "
           "clinically validated and must not be used for dosing decisions.", ""]
     return "\n".join(L)

@@ -239,6 +239,72 @@ def strip_sources(fmu: Path) -> int:
     return before - fmu.stat().st_size
 
 
+# OMC copies its whole simulation runtime into sources/, including files the generated model
+# never uses. Two of those unused files carry a stricter licence than the rest of the runtime:
+#   simulation/solver/sundials_util.h        AGPL-3.0 or OSMC-PL 1.8
+#   simulation/solver/nonlinearValuesList.h  GPL-3.0 and OSMC-PL
+# No other file in the FMU includes or names them (checked on OpenModelica 1.26.7, all 14
+# templates), so they add a licence to every FMU without adding any code to it. The templates
+# drop them; prune_unused_sources() checks again before removing anything.
+UNUSED_COPYLEFT_SOURCES = ("sources/simulation/solver/sundials_util.h",
+                           "sources/simulation/solver/nonlinearValuesList.h")
+
+
+def prune_unused_sources(fmu: Path) -> list[str]:
+    """Remove UNUSED_COPYLEFT_SOURCES from an FMU when no other file in it names them.
+
+    A file is kept, with a warning, when any other archive entry mentions its file name: then
+    it may be compiled in after all, and its licence must stay listed. Every other entry is
+    copied unchanged (same order, timestamps and compression), so the result is deterministic
+    and two identical FMUs stay byte-identical. Returns the removed paths, [] when none.
+    """
+    import zipfile
+    with zipfile.ZipFile(fmu) as zin:
+        names = zin.namelist()
+        present = [n for n in UNUSED_COPYLEFT_SOURCES if n in names]
+        if not present:
+            return []
+        data = {n: zin.read(n) for n in names}
+        infos = zin.infolist()
+    drop = []
+    for n in present:
+        base = n.rsplit("/", 1)[-1].encode()
+        users = [m for m in names if m != n and base in data[m]]
+        if users:
+            print(f"[fmu] {fmu.name}: keeping {n}, named by {users[0]}")
+            continue
+        drop.append(n)
+    if not drop:
+        return []
+    tmp = fmu.with_suffix(".fmu.tmp")
+    with zipfile.ZipFile(tmp, "w") as zout:
+        for item in infos:
+            if item.filename in drop:
+                continue
+            zout.writestr(item, data[item.filename])
+    tmp.replace(fmu)
+    return drop
+
+
+def _prune_and_refresh_digest(fmu: Path) -> list[str]:
+    """prune_unused_sources(), then carry the new FMU digest into the template's .vr.json.
+
+    build_wasm() skips a template whose .vr.json records the FMU's sha256. The removed files
+    are compiled into nothing, so the published .js is still the build of this FMU: the
+    recorded digest moves with it instead of forcing a WebAssembly rebuild.
+    """
+    old = _sha256(fmu)
+    removed = prune_unused_sources(fmu)
+    if removed:
+        meta_path = wasm_dir() / f"{fmu.stem}.vr.json"
+        if meta_path.is_file():
+            meta = json.loads(meta_path.read_text())
+            if meta.get("fmu_sha256") == old:
+                meta["fmu_sha256"] = _sha256(fmu)
+                meta_path.write_text(json.dumps(meta, indent=1) + "\n")
+    return removed
+
+
 def build_templates(force: bool = False, strip: bool = False,
                     only: list[str] | None = None) -> dict:
     """Compile each generic template once into knowledgebase/_templates/fmu/.
@@ -272,6 +338,8 @@ def build_templates(force: bool = False, strip: bool = False,
             junk.unlink() if junk.is_file() else shutil.rmtree(junk, ignore_errors=True)
         if strip:
             strip_sources(dest)
+        else:
+            prune_unused_sources(dest)
         st["built"] += 1
         import zipfile as _z
         with _z.ZipFile(dest) as _zf:
@@ -658,7 +726,20 @@ def main() -> int:
     ap.add_argument("--template", action="append", choices=TEMPLATES, metavar="NAME",
                     help="--templates/--wasm: only this template (repeatable), so building a "
                          "new one does not recompile the published others")
+    ap.add_argument("--prune-sources", nargs="*", metavar="FMU",
+                    help="remove the unused AGPL/GPL runtime files (UNUSED_COPYLEFT_SOURCES) "
+                         "from these FMUs, or from every template FMU when none is given, "
+                         "and stop")
     args = ap.parse_args()
+
+    if args.prune_sources is not None:
+        fmus = ([Path(p) for p in args.prune_sources] if args.prune_sources
+                else sorted(templates_dir().glob("*.fmu")))
+        for f in fmus:
+            removed = _prune_and_refresh_digest(f)
+            print(f"[fmu] {f}: " + (f"removed {', '.join(removed)}" if removed
+                                    else "nothing to remove"))
+        return 0
 
     if args.wasm:
         st = build_wasm(force=args.force, optimize=not args.no_optimize, only=args.template)
