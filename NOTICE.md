@@ -31,7 +31,6 @@ The inputs live under `knowledgebase/inputs/` (`paths.RAW_INPUTS`). They are not
 |---|---|---|
 | OpenModelica, OMPython | OSMC-PL or GPL-3.0 | Used to build FMUs and run models. Not included here. |
 | Bodylight.js-FMU-Compiler, emscripten | GPL-3.0 (compiler glue); MIT/UIUC (emscripten) | Used to compile the template FMUs to WebAssembly. Not included here. |
-| PyMuPDF (`fitz`) | AGPL-3.0 or commercial | Imported by `extract/pdf.py`, `literature/download.py`, `literature/import_manual.py` and `pk/extract_full.py` to read PDFs. Install it yourself. Anyone who offers the pipeline as a network service must meet the AGPL-3.0. |
 | python-libsbml (through `simplesbml`) | LGPL-2.1 | Optional (SBML export) |
 | The other Python packages in `requirements.txt` | permissive (MIT, BSD, Apache-2.0) | — |
 
