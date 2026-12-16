@@ -51,7 +51,10 @@ GENE_ALIASES = {
     "OAT1": "SLC22A6", "OAT3": "SLC22A8", "OCT1": "SLC22A1", "OCT2": "SLC22A2",
     "MATE1": "SLC47A1", "MATE2-K": "SLC47A2", "MATE2K": "SLC47A2", "MATE-2K": "SLC47A2",
     "PEPT1": "SLC15A1", "PEPT2": "SLC15A2", "NTCP": "SLC10A1",
-    "ENT1": "SLC29A1", "MRP2": "ABCC2", "MRP4": "ABCC4",
+    "ENT1": "SLC29A1", "ENT2": "SLC29A2",
+    "MRP1": "ABCC1", "MRP2": "ABCC2", "MRP3": "ABCC3", "MRP4": "ABCC4", "MRP5": "ABCC5",
+    "OATP1A2": "SLCO1A2", "OATP1B2": "SLCO1B7", "OAT2": "SLC22A7", "OAT4": "SLC22A11",
+    "OCT3": "SLC22A3", "OCTN1": "SLC22A4", "OCTN2": "SLC22A5", "URAT1": "SLC22A12",
 }
 # A family name -> the members the source itself names elsewhere. The FDA writes "CYP3A" in
 # the clinical index tables (2-1 substrates, 2-2 inhibitors, 2-3 inducers) and "CYP3A4/5" in
