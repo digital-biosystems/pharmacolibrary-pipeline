@@ -65,8 +65,15 @@ Neither licence covers third-party material, which keeps its owners' terms:
 - **ADME actors**: which drug is a substrate, inhibitor or inducer of which enzyme or
   transporter comes from the [FDA's drug-interaction
   tables](https://www.fda.gov/drugs/drug-interactions-labeling/drug-development-and-drug-interactions-table-substrates-inhibitors-and-inducers)
-  (public domain) and from [ChEMBL](https://www.ebi.ac.uk/chembl/) (CC BY-SA 3.0); the tissue
-  each actor works in is this project's own table.
+  (public domain), the FDA's product labels through
+  [openFDA](https://open.fda.gov/apis/drug/label/) (CC0 1.0),
+  [RxClass](https://mor.nlm.nih.gov/RxClass/) (public domain),
+  [ChEMBL](https://www.ebi.ac.uk/chembl/) (CC BY-SA 3.0) and
+  [ClinPGx](https://www.clinpgx.org/) (CC BY-SA 4.0); the tissue each actor works in is this
+  project's own table. This product uses publicly available data from the U.S. National
+  Library of Medicine (NLM), National Institutes of Health, Department of Health and Human
+  Services; NLM is not responsible for the product and does not endorse or recommend this or
+  any other product.
 - **DrugBank**: the site uses only DrugBank's CC0 open data (identifiers, names, synonyms,
   molar masses and formulas of its structures), nothing from its full database.
 - **Other third-party data** is used under the terms its source sets, as noted where it

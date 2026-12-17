@@ -26,6 +26,14 @@ adme_actor rows and the "ADME sites" section — through the same gene-to-tissue
                                          Measured against DrugBank's own substrate lists this
                                          agrees on 73 of 76 pairs (0.961), the highest of any
                                          open source here.
+  rxclass            inputs.rxclass      a curated MED-RT / FDASPL class states the role
+                     (public domain)     outright: "Cytochrome P450 2C9 Inhibitors",
+                                         "P-Glycoprotein Inducers". Perpetrator rows only;
+                                         RxClass has no substrate class. Against DrugBank's
+                                         own lists: inhibitor 0.768 over 439 pairs, inducer
+                                         0.691 over 136 - the best open agreement here, and
+                                         the only open source of inducer rows besides a label
+                                         sentence.
 
 What it does NOT do: it does not infer a gene from a vague enzyme name. ChEMBL writes
 "Cytochrome P450s" or "P450", and the FDA tables name whole families; such a row keeps the
@@ -55,8 +63,9 @@ from pharmacolib.inputs import chembl as _chembl
 from pharmacolib.inputs import chembl_activity as _activity
 from pharmacolib.inputs import fda_ddi as _fda
 from pharmacolib.inputs import openfda_labels as _labels
+from pharmacolib.inputs import rxclass as _rxclass
 
-EVIDENCE = ("fda_ddi", "openfda_label", "openfda_label_llm", "clinpgx_pk",
+EVIDENCE = ("fda_ddi", "openfda_label", "openfda_label_llm", "clinpgx_pk", "rxclass",
             "chembl_metabolism", "chembl_mechanism", "chembl_activity")
 
 # A source's own name for an actor -> the gene symbol the hand table uses. Only exact,
@@ -302,6 +311,18 @@ def _chembl_activity_rows(payload: dict, chembl: dict) -> list[tuple]:
     return out
 
 
+def _rxclass_rows(payload: dict, names: dict) -> list[tuple]:
+    """A drug RxClass puts in an inhibitor or inducer class of an ADME gene. The source names
+    the class, because that is the whole statement: no value, no sentence, a curator's call."""
+    if not payload:
+        return []
+    out = []
+    for (slug, gene, role), e in sorted(_rxclass.by_pair(payload, names).items()):
+        src = f"RxClass: {', '.join(e['classes'])} ({', '.join(e['sources'])})"
+        out.append((slug, gene, None, actor_kind(gene), role, "rxclass", src, _rxclass.URL))
+    return out
+
+
 def _chembl_metabolism_rows(payload: dict, targets: dict, chembl: dict) -> list[tuple]:
     rel = payload.get("chembl_db_version") or "ChEMBL"
     out = []
@@ -358,6 +379,7 @@ def by_slug() -> dict:
     rows += _chembl_metabolism_rows(_chembl.latest("metabolism"), targets, chembl)
     rows += _chembl_mechanism_rows(_chembl.latest("mechanism"), targets, chembl)
     rows += _chembl_activity_rows(_activity.latest(), chembl)
+    rows += _rxclass_rows(_rxclass.latest(), names)
     out: dict = {}
     for slug, gene, uniprot, kind, role, evidence, source, url in rows:
         out.setdefault(slug, set()).add((gene, uniprot, kind, role, evidence, source, url))
