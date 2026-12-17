@@ -576,6 +576,19 @@ def _get(session, params: dict, *, timeout: float, delay: float) -> dict:
     return r.json()
 
 
+# What breaks an openFDA phrase: the quote that delimits it, and a backslash. Everything else
+# in a drug's name, spaces included, goes in as it reads, because requests percent-encodes the
+# query string itself. Quoting the name here as well encoded the space twice ("%2520"), so
+# openfda.generic_name never matched any multi-word name: 1,726 of the ADME database's 6,790
+# names, a quarter of them, silently returned nothing (2026-12-17).
+_QUERY_BREAK = re.compile(r'["\\]')
+
+
+def _phrase(name: str) -> str:
+    """*name* as a phrase openFDA will parse."""
+    return '"%s"' % _QUERY_BREAK.sub(" ", str(name)).strip()
+
+
 def prose_length(label: dict) -> int:
     """How much interaction prose a label carries. Among the labels of one ingredient the
     fullest is the one to read: a repackager's OTC Drug Facts sheet names the ingredient and
@@ -589,7 +602,7 @@ def label_for(session, name: str, *, timeout: float = 30, delay: float = 0.3,
     The ingredient may be written as a salt of the name ('clopidogrel bisulfate'). A label
     naming more than one active ingredient is refused and counted as 'combination': nothing in
     its prose says which ingredient a sentence is about."""
-    q = f'openfda.generic_name:"{urllib.parse.quote(name)}"'
+    q = f"openfda.generic_name:{_phrase(name)}"
     try:
         d = _get(session, {"search": q, "limit": 25, "sort": "effective_time:desc"},
                  timeout=timeout, delay=delay)

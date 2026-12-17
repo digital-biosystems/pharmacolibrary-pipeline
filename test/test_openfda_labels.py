@@ -335,3 +335,31 @@ def test_a_name_openfda_cannot_parse_ends_that_name_and_not_the_run():
     assert L.label_for(Rejecting(), "N~3~-cyclopropyl-N~4~'-(cyclopropylmethyl)",
                        delay=0, counts=counts) is None
     assert counts["bad_query"] == 1
+
+
+def test_a_multi_word_name_is_searched_as_it_reads():
+    """requests encodes the query string, so percent-encoding the name here as well sent
+    openfda.generic_name:"protamine%2520sulfate", which matches nothing."""
+    assert L._phrase("protamine sulfate") == '"protamine sulfate"'
+    # only what would break the phrase is taken out
+    assert L._phrase('odd "name" here') == '"odd  name  here"'
+
+    seen = {}
+
+    class Recording:
+        def get(self, url, params=None, **k):
+            seen.update(params or {})
+
+            class R:
+                status_code = 200
+
+                def raise_for_status(self):
+                    pass
+
+                def json(self):
+                    return {"results": []}
+            return R()
+
+    L.label_for(Recording(), "protamine sulfate", delay=0)
+    assert seen["search"] == 'openfda.generic_name:"protamine sulfate"'
+    assert "%" not in seen["search"]
