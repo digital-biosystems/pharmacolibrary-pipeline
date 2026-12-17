@@ -363,3 +363,33 @@ def test_a_multi_word_name_is_searched_as_it_reads():
     L.label_for(Recording(), "protamine sulfate", delay=0)
     assert seen["search"] == 'openfda.generic_name:"protamine sulfate"'
     assert "%" not in seen["search"]
+
+
+def test_an_unfinished_pass_does_not_replace_a_complete_snapshot(tmp_path, monkeypatch):
+    """A 500 from openFDA on one name once ended a pass at 1,510 of 6,790 names, and its 228
+    rows were written over a complete 10,287-row snapshot of the same day."""
+    import json as _json
+    from datetime import date as _date
+    good = tmp_path / f"openfda-labels-{_date.today().isoformat()}.json"
+    good.write_text(_json.dumps({"rows": [{"drug": "whole", "gene": "CYP3A4"}]}), encoding="utf-8")
+
+    class Failing:
+        def get(self, *a, **k):
+            class R:
+                status_code = 500
+
+                def raise_for_status(self):
+                    raise AssertionError("must not be reached")
+            return R()
+
+    monkeypatch.setattr(L, "_RETRIES", 1)
+    monkeypatch.setattr(L.requests, "Session", lambda: Failing())
+    import pharmacolib.open_actors as _oa          # download() imports it inside the call
+    monkeypatch.setattr(_oa, "kb_index", lambda: ({}, {}))
+    payload = L.download(["aspirin"], tmp_path, timeout=1, delay=0)
+    assert payload["counts"]["server_error"] == 1 and payload["counts"]["incomplete"] is True
+    # the complete snapshot is untouched, and the partial sits beside it
+    assert _json.loads(good.read_text())["rows"][0]["drug"] == "whole"
+    assert (tmp_path / f"openfda-labels-{_date.today().isoformat()}.partial.json").is_file()
+    # and the partial is never read as the newest
+    assert L.latest(tmp_path)["rows"][0]["drug"] == "whole"

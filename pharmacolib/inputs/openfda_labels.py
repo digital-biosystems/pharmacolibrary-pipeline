@@ -537,8 +537,18 @@ def api_key() -> str:
         return ""
 
 
+# how many times one request is tried before the name is given up on
+_RETRIES = 3
+
+
 class _BadQuery(Exception):
     """openFDA refused the query built from a drug's name: that name has no label to read."""
+
+
+class _Transient(Exception):
+    """openFDA failed on its own side. The name may well have a label; this run will not see
+    it. One name is skipped, and the pass is marked incomplete so its snapshot cannot replace
+    a complete one."""
 
 
 def _hide_key(text: str, key: str) -> str:
@@ -554,7 +564,17 @@ def _get(session, params: dict, *, timeout: float, delay: float) -> dict:
     key = api_key()
     if key:
         params = {**params, "api_key": key}
-    r = session.get(API, params=params, timeout=timeout, verify=tls.verify())
+    for attempt in range(_RETRIES):
+        r = session.get(API, params=params, timeout=timeout, verify=tls.verify())
+        if r.status_code < 500:
+            break
+        # openFDA answers 500 for the odd name ("Mycobacterium vaccae") and under load. It is
+        # the server's moment, not the name's end, so wait and ask again.
+        if attempt < _RETRIES - 1:
+            time.sleep(2.0 * (attempt + 1))
+    if r.status_code >= 500:
+        raise _Transient(_hide_key(f"openFDA answered {r.status_code} for "
+                                   f"{params.get('search', '')[:120]}", key))
     if r.status_code == 404:                       # openFDA says 'no matches' with a 404
         return {}
     if r.status_code == 429:
@@ -612,6 +632,12 @@ def label_for(session, name: str, *, timeout: float = 30, delay: float = 0.3,
         if counts is not None:
             counts["bad_query"] = counts.get("bad_query", 0) + 1
         return None
+    except _Transient as e:
+        if counts is not None:
+            counts["server_error"] = counts.get("server_error", 0) + 1
+            counts["incomplete"] = True
+        print(f"[openfda] {name}: {e}", flush=True)
+        return None
     want = name.lower()
     best = None
     combination = False
@@ -658,7 +684,10 @@ def download(names: list[str], out_dir: Path | None = None, *, timeout: float = 
         try:
             label = label_for(session, name, timeout=timeout, delay=delay, counts=counts)
         except RuntimeError as e:
+            # the rate limit, or anything else that makes the rest of the names pointless
             print(f"[openfda] stopped at {i}/{len(names)}: {e}")
+            counts["incomplete"] = True
+            counts["stopped_at"] = i
             break
         if not label:
             counts["no_label"] += 1
@@ -685,6 +714,14 @@ def download(names: list[str], out_dir: Path | None = None, *, timeout: float = 
     if write:
         out_dir.mkdir(parents=True, exist_ok=True)
         out = out_dir / f"openfda-labels-{date.today().isoformat()}.json"
+        # A pass that did not read every name must not replace a snapshot that did. A 500 from
+        # openFDA on one name once ended a whole pass at 1,510 of 6,790 names, and the 228 rows
+        # it had by then were written over a complete 10,287-row snapshot of the same date
+        # (2026-12-17). An incomplete pass is kept beside it instead, for whoever wants to look.
+        if counts.get("incomplete"):
+            out = out_dir / f"openfda-labels-{date.today().isoformat()}.partial.json"
+            print(f"[openfda] the pass did not finish: writing {out.name}, "
+                  f"leaving any complete snapshot of today in place", flush=True)
         out.write_text(json.dumps(payload, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"[openfda] {len(rows)} rows over {len({r['drug'] for r in rows})} drugs "
               f"({counts}) -> {out}")
@@ -755,7 +792,10 @@ def llm_pass(pending: list[tuple[str, str, list]], out_dir: Path, *, make_backen
 
 def latest(out_dir: Path | None = None) -> dict:
     out_dir = Path(out_dir) if out_dir else paths.raw_inputs_root() / "openfda_labels"
-    files = sorted(out_dir.glob("openfda-labels-*.json")) if out_dir.is_dir() else []
+    # ".partial.json" is the snapshot of a pass that did not read every name, and it sorts
+    # after the complete one of the same date: never read it as the newest.
+    files = sorted(f for f in out_dir.glob("openfda-labels-*.json")
+                   if ".partial." not in f.name) if out_dir.is_dir() else []
     if not files:
         return {}
     try:
