@@ -278,3 +278,60 @@ def test_a_metabolite_of_another_drug_is_refused():
     counts = {}
     rows = L.extract(text, "telmisartan", other_names={"ketoconazole"}, counts=counts)
     assert rows == []
+
+
+def test_a_short_synonym_does_not_make_every_sentence_name_another_drug():
+    """The KB carries one- and two-letter synonyms ('f', 'd', 'ac'). Read as substrings they
+    sit inside almost every sentence, which used to switch off the pronoun-subject lane and
+    cut every enumeration tail at offset 0."""
+    other = {"f", "d", "ac", "li", "met", "rifampin", "ethinyl estradiol"}
+    assert L.names_in("The active metabolite is formed by CYP2C19.", other) == set()
+    assert L.names_in("Given with rifampin, exposure fell.", other) == {"rifampin"}
+    assert L.names_in("Ethinyl estradiol was unchanged.", other) == {"ethinyl estradiol"}
+    # a whole word that happens to be a short synonym is still below the length floor
+    assert L.names_in("Dose was 5 mg ac.", other) == set()
+
+
+def test_the_metabolite_sentence_of_a_prodrug_label_yields_every_gene_it_names():
+    """clopidogrel's label, which produced nothing before the whole-word name test: the
+    subject is a metabolite, the verb is 'formed by', and the rest of the genes sit in an
+    'including' tail."""
+    text = ("Subsequent metabolism of the 2-oxo-clopidogrel intermediate metabolite results "
+            "in formation of the active metabolite, a thiol derivative of clopidogrel. "
+            "The active metabolite is formed mostly by CYP2C19 with contribution from "
+            "several other CYP enzymes, including CYP1A2, CYP2B6 and CYP3A.")
+    counts = {}
+    rows = L.extract(text, "clopidogrel", other_names={"f", "d", "ac", "met", "mat", "li"},
+                     section="clinical_pharmacology", counts=counts)
+    assert {r["gene"] for r in rows} == {"CYP2C19", "CYP1A2", "CYP2B6", "CYP3A4", "CYP3A5"}
+    assert {r["role"] for r in rows} == {"substrate"}
+    assert {r["subject"] for r in rows} == {"metabolite"}
+    assert "pronoun_unresolved" not in counts
+
+
+def test_the_api_key_never_reaches_an_error_message():
+    """requests puts the whole request URL, query string and all, in its error message, and
+    the key rides in that query string."""
+    key = "SECRETKEY123"
+    msg = ("400 Client Error: Bad Request for url: https://api.fda.gov/drug/label.json"
+           f"?search=x&limit=25&api_key={key}")
+    hidden = L._hide_key(msg, key)
+    assert key not in hidden and "api_key=***" in hidden
+    # also when the caller has no key of its own to match against
+    assert "api_key=***" in L._hide_key(msg, "")
+
+
+def test_a_name_openfda_cannot_parse_ends_that_name_and_not_the_run():
+    class Rejecting:
+        def get(self, *a, **k):
+            class R:
+                status_code = 400
+
+                def raise_for_status(self):
+                    raise AssertionError("must not be reached")
+            return R()
+
+    counts = {}
+    assert L.label_for(Rejecting(), "N~3~-cyclopropyl-N~4~'-(cyclopropylmethyl)",
+                       delay=0, counts=counts) is None
+    assert counts["bad_query"] == 1

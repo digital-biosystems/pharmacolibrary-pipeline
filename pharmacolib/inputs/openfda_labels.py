@@ -218,6 +218,26 @@ def ingredients(label: dict) -> list[str]:
     return out
 
 
+# A drug name is read as a whole word. The KB's synonym list carries names as short as one
+# letter ('d', 'f', 'm', 'ac', 'li', 'co'), and as a bare substring 'f' sits inside almost every
+# sentence of a label, so the substring test this module used made "this sentence names another
+# drug" true everywhere. That switched off the pronoun-subject lane (carries_subject could never
+# stay true) and cut every enumeration tail at offset 0, which is why the clopidogrel sentence
+# "The active metabolite is formed mostly by CYP2C19 ... including CYP1A2, CYP2B6 and CYP3A"
+# produced nothing (2026-12-17). Names shorter than three characters are dropped outright; the
+# rest must stand as whole words.
+_MIN_NAME = 3
+_WORDS = re.compile(r"[a-z0-9][a-z0-9'\u2019\-]*")
+
+
+def names_in(text: str, other_names) -> set:
+    """The names of *other_names* that *text* uses as a whole word, or as two whole words."""
+    toks = _WORDS.findall(str(text).lower())
+    hits = {t for t in toks if len(t) >= _MIN_NAME and t in other_names}
+    hits.update(p for p in (f"{a} {b}" for a, b in zip(toks, toks[1:])) if p in other_names)
+    return hits
+
+
 def _subject_is_drug(subject: str, drug: str, other_names: set) -> bool:
     """True when the role phrase is about *drug* and not about another drug the sentence
     quotes. The subject is the text before the verb: it must end with the drug's own name (or
@@ -229,7 +249,7 @@ def _subject_is_drug(subject: str, drug: str, other_names: set) -> bool:
     if drug.lower() in low:
         tail = low[low.rfind(drug.lower()) + len(drug):]
         # "ketoconazole, a CYP3A4 inhibitor, and <drug>" is fine; "<drug> with ketoconazole" is not
-        return not any(n in tail for n in other_names if n != drug.lower())
+        return not (names_in(tail, other_names) - {drug.lower()})
     if _SELF_WORDS.match(s) or _SELF_WORDS.match(_DOSE_FORM.sub("", low).strip()):
         return True
     return False
@@ -249,7 +269,7 @@ def extract(text: str, drug: str, *, other_names: set | None = None,
     carries_subject = False
     for sentence in sentences(text):
         low = sentence.lower()
-        names_here = {n for n in other if n in low}
+        names_here = names_in(sentence, other)
         mine = drug.lower() in low
         pronoun_ok = carries_subject and _SELF_START.match(sentence)
         carries_subject = mine and not names_here
@@ -267,8 +287,8 @@ def extract(text: str, drug: str, *, other_names: set | None = None,
                     counts["negated"] = counts.get("negated", 0) + 1
                     continue
                 subj_norm = _norm(subject).strip(" ,;()")
-                via_metabolite = bool(_METABOLITE_SUBJ.search(subj_norm)) and not any(
-                    n in subj_norm.lower() for n in other if n != drug.lower())
+                via_metabolite = bool(_METABOLITE_SUBJ.search(subj_norm)) and not (
+                    names_in(subj_norm, other) - {drug.lower()})
                 if not (_subject_is_drug(subject, drug, other) or via_metabolite
                         or (pronoun_ok and _SELF_START.match(subj_norm))):
                     counts["other_subject"] = counts.get("other_subject", 0) + 1
@@ -277,7 +297,13 @@ def extract(text: str, drug: str, *, other_names: set | None = None,
                     counts["via_metabolite"] = counts.get("via_metabolite", 0) + 1
                 actor_text = m.group("actors")
                 tail = sentence[m.end("actors"):]
-                cut = min([len(tail)] + [i for i in (tail.lower().find(n) for n in other) if i >= 0])
+                # the tail stops at the first other drug it names: what follows that name is
+                # said of that drug, not of this one
+                tail_low = tail.lower()
+                cut = min([len(tail)] + [m2.start() for m2 in
+                                         (re.search(rf"\b{re.escape(n)}\b", tail_low)
+                                          for n in names_in(tail, other) - {drug.lower()})
+                                         if m2])
                 also = _ALSO_TAIL.search(tail[:cut])
                 if also and not _NEGATION.search(tail[:also.start()]):
                     actor_text += ", " + also.group("actors")
@@ -511,6 +537,18 @@ def api_key() -> str:
         return ""
 
 
+class _BadQuery(Exception):
+    """openFDA refused the query built from a drug's name: that name has no label to read."""
+
+
+def _hide_key(text: str, key: str) -> str:
+    """*text* with the API key taken out. The key belongs in the request and nowhere else."""
+    out = str(text)
+    if key:
+        out = out.replace(key, "***").replace(urllib.parse.quote(key), "***")
+    return re.sub(r"(api_key=)[^&\s]+", r"\1***", out)
+
+
 def _get(session, params: dict, *, timeout: float, delay: float) -> dict:
     time.sleep(delay)
     key = api_key()
@@ -525,7 +563,16 @@ def _get(session, params: dict, *, timeout: float, delay: float) -> dict:
             % ("120,000 requests a day with a key" if key else
                "1,000 requests a day without a key: put one in "
                "~/.config/pharmacolibrary/openfda_api_key"))
-    r.raise_for_status()
+    if r.status_code == 400:
+        # a name openFDA will not parse as a query (an IUPAC name carrying ~ and quotes, say).
+        # There is no label behind such a name, so it is this name's end, not the run's.
+        raise _BadQuery(f"openFDA rejected the query for {params.get('search', '')[:120]}")
+    try:
+        r.raise_for_status()
+    except Exception as e:
+        # requests puts the whole request URL in the message, and the key rides in the query
+        # string, so an unhandled error would print the key into a log. Never let it through.
+        raise RuntimeError(_hide_key(str(e), key)) from None
     return r.json()
 
 
@@ -543,8 +590,15 @@ def label_for(session, name: str, *, timeout: float = 30, delay: float = 0.3,
     naming more than one active ingredient is refused and counted as 'combination': nothing in
     its prose says which ingredient a sentence is about."""
     q = f'openfda.generic_name:"{urllib.parse.quote(name)}"'
-    d = _get(session, {"search": q, "limit": 25, "sort": "effective_time:desc"},
-             timeout=timeout, delay=delay)
+    try:
+        d = _get(session, {"search": q, "limit": 25, "sort": "effective_time:desc"},
+                 timeout=timeout, delay=delay)
+    except _BadQuery:
+        # the KB holds a few systematic chemical names ("N~3~-cyclopropyl-N~4~'-..."); openFDA
+        # cannot parse one as a query and nothing is registered under it anyway
+        if counts is not None:
+            counts["bad_query"] = counts.get("bad_query", 0) + 1
+        return None
     want = name.lower()
     best = None
     combination = False
