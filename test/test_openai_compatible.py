@@ -93,3 +93,14 @@ def test_qwen_on_einfracz_is_sent_without_reasoning(monkeypatch):
     assert agent.openai_extra_body("openai", "qwen3.8-27b") is None
     monkeypatch.setenv("EINFRACZ_THINK", "1")
     assert agent.openai_extra_body("einfracz", "qwen3.8-27b") is None
+
+
+def test_a_model_the_switch_was_not_measured_on_keeps_its_reasoning(monkeypatch):
+    """enable_thinking=False is sent only to the families measured with it. qwen4.0-35b
+    answered NONE for half the openFDA labels when it was served without reasoning."""
+    monkeypatch.delenv("EINFRACZ_THINK", raising=False)
+    off = {"chat_template_kwargs": {"enable_thinking": False}}
+    assert agent.openai_extra_body("einfracz", "qwen3.8-27b") == off
+    assert agent.openai_extra_body("einfracz", "kimi-k3") == off
+    assert agent.openai_extra_body("einfracz", "qwen4.0-35b") is None
+    assert agent.openai_extra_body("einfracz", "QWEN4.0-35B") is None

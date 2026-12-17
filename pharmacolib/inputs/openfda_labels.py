@@ -467,6 +467,12 @@ def llm_rows(drug: str, cands: list[tuple[str, list[str], str]], *, make_backend
                     "basis": "inferred" if _norm(x.get("basis")).lower() == "inferred" else "stated",
                     "section": section, "quote": sentence[:400]})
     counts["llm_rows"] = counts.get("llm_rows", 0) + len(out)
+    if not out:
+        # the labels the model answered nothing for. A run where this is a large share of the
+        # labels read has a model that is refusing, not a corpus that says nothing: qwen4.0-35b
+        # served with reasoning off answered NONE for 316 of 646 labels (2026-12-17), which the
+        # other counters could not show, because a refusal breaks none of their rules.
+        counts["llm_no_rows"] = counts.get("llm_no_rows", 0) + 1
     return out
 
 

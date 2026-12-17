@@ -603,6 +603,11 @@ OPENAI_COMPATIBLE = {
 }
 
 
+# The model families whose reasoning enable_thinking=False is measured to switch off safely
+# (see openai_extra_body); every other model on e-INFRA CZ is left as the provider serves it.
+THINK_OFF_MODELS = ("qwen3", "kimi")
+
+
 def openai_extra_body(provider: str, model: str | None) -> dict | None:
     """Provider-specific request fields. e-INFRA CZ serves Qwen with reasoning ON: qwen3.8-27b
     averaged 3,075 output tokens and 19 s per call (dg-L01X-3/-4, 2026-10-06) against ~100
@@ -611,8 +616,14 @@ def openai_extra_body(provider: str, model: str | None) -> dict | None:
     EINFRACZ_THINK=1 keeps the reasoning (the 'thinking' benchmark variant).
 
     Kimi reasons by default too: kimi-k3 spent ~15 min and 7,818 output tokens on one popPK
-    call of the ddd benchmark (2026-10-14); the same switch answers in ~1 s with no reasoning."""
-    if provider != "einfracz" or not str(model or "").lower().startswith(("qwen", "kimi")):
+    call of the ddd benchmark (2026-10-14); the same switch answers in ~1 s with no reasoning.
+
+    Only the families the switch was measured on are switched off. qwen4.0-35b is not one of
+    them: with reasoning off it refused 4 of 10 openFDA labels outright, answering NONE in 2
+    output tokens, and over-reported two of the rest (54 rows for 26 sentences on axitinib);
+    with reasoning on it answered all 10, at ~1,230 output tokens a label against ~157
+    (openfda_labels, 2026-12-17). So a model this function does not name reasons as served."""
+    if provider != "einfracz" or not str(model or "").lower().startswith(THINK_OFF_MODELS):
         return None
     if (os.environ.get("EINFRACZ_THINK") or "").strip().lower() in {"1", "true", "yes", "on"}:
         return None

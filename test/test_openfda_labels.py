@@ -174,6 +174,20 @@ def test_a_gene_the_sentence_does_not_name_is_dropped():
     assert counts["llm_bad_role"] == 1
 
 
+def test_a_label_the_model_answers_nothing_for_is_counted():
+    """A model that refuses breaks no other rule, so without this counter a run whose model
+    answered NONE for half its labels looked like a corpus with nothing to say."""
+    counts = {}
+    rows = L.llm_rows("taletrectinib", L.candidates(LABEL, "taletrectinib", []),
+                      make_backend_fn=lambda: FakeBackend("NONE"), counts=counts)
+    assert rows == [] and counts["llm_no_rows"] == 1
+    counts = {}
+    L.llm_rows("taletrectinib", L.candidates(LABEL, "taletrectinib", []),
+               make_backend_fn=lambda: FakeBackend("1 | CYP3A4 | substrate | inferred | -"),
+               counts=counts)
+    assert "llm_no_rows" not in counts
+
+
 def test_a_failed_call_is_counted_and_gives_no_rows():
     class Broken:
         def complete(self, *a):
