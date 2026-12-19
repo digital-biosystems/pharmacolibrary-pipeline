@@ -1,9 +1,10 @@
 """drug_about.py — a short, LLM-written summary of each drug, in its own words.
 
 The docs site and the Modelica models carried DrugBank's description and indication text
-verbatim, unattributed. DrugBank's text is CC BY-NC 4.0: it may be quoted with attribution
-(id, link, licence — the Query chat's passages do), but a page's About and a model's
-Documentation are better as a summary grounded in open, structured facts. This module writes
+verbatim, unattributed. DrugBank's text is under DrugBank's licence, which does not allow
+redistribution: only the local build quotes it, with attribution (id, link, licence — the Query
+chat's passages do), and a page's About and a model's Documentation are better as a summary
+grounded in open, structured facts. This module writes
 at most five plain sentences (about 110 words) per drug that answer four questions:
 
   A  what the drug is (its class) and for what disease / indication it is (or was) used;

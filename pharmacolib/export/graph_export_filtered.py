@@ -528,8 +528,9 @@ def render_notice(man: dict, papers: list[dict], drugbank: dict) -> str:
              "## DrugBank",
              "",
              f"DrugBank {drugbank.get('version', '?')}, exported {drugbank.get('exported_on', '?')} "
-             "(https://go.drugbank.com). Licensed under CC BY-NC 4.0",
-             "(https://creativecommons.org/licenses/by-nc/4.0/legalcode). Changes: the prose fields",
+             "(https://go.drugbank.com). Used under the DrugBank licence",
+             "(https://go.drugbank.com/releases/latest), which does not allow redistribution:",
+             "an export holding these passages is for the licence holder's own use. Changes: the prose fields",
              "are split into passages (`Chunk {kind: 'drugbank'}`, each with the drug's DrugBank URL",
              "in `url`), and `Claim` texts are sentences written from DrugBank fields.",
              "Each DrugBank passage and each sentence written from DrugBank fields carries this",

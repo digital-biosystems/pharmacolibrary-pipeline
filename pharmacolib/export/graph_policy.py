@@ -61,8 +61,9 @@ REDIST = frozenset({"redistribute", "redistribute-nd"})
 OPEN_ACCESS = REDIST | {"cite"}
 # the licence of text the pipeline itself wrote, in a public export (LICENSE of the package)
 PIPELINE_LICENSE = "CC BY-NC-SA 4.0"
-DRUGBANK_ATTRIBUTION = ("DrugBank{release} (https://go.drugbank.com), CC BY-NC 4.0 "
-                        "(https://creativecommons.org/licenses/by-nc/4.0/); cite: Knox C et al. "
+DRUGBANK_ATTRIBUTION = ("DrugBank{release} (https://go.drugbank.com), used under the DrugBank "
+                        "licence (https://go.drugbank.com/releases/latest), which does not allow "
+                        "redistribution; cite: Knox C et al. "
                         "DrugBank 6.0. Nucleic Acids Res. 2024;52(D1):D1265-D1275, "
                         "doi:10.1093/nar/gkad976")
 

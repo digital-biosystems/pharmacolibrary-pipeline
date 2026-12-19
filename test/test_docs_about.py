@@ -49,7 +49,8 @@ class AboutTest(unittest.TestCase):
     def test_drugbank_fallback_is_attributed(self):
         text = _render_about(self.artifact(drugbank={"drugbank_id": "DB19150", "description": "Source text"}))
         self.assertIn("https://go.drugbank.com/drugs/DB19150", text)
-        self.assertIn("CC BY-NC 4.0", text)
+        self.assertIn("https://go.drugbank.com/releases/latest", text)
+        self.assertNotIn("CC BY-NC", text)
 
     def test_indication_alone_keeps_existing_behaviour(self):
         self.assertIn("**Indication.** Source indication.", _render_about(

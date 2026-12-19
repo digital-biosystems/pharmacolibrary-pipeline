@@ -119,7 +119,8 @@ def test_chart_readings_ship_as_pipeline_text_for_every_paper():
 def test_drugbank_text_ships_with_attribution():
     out, _ = gp.apply_text_policy(_g(), "demo", drugbank_release="5.1, exported 2026-03-05")
     attr = out["drug_chunks"][0]["props"]["attribution"]
-    assert "DrugBank 5.1, exported 2026-03-05" in attr and "CC BY-NC 4.0" in attr
+    assert "DrugBank 5.1, exported 2026-03-05" in attr and "does not allow redistribution" in attr
+    assert "CC BY-NC" not in attr
     assert attr.endswith("source: https://go.drugbank.com/drugs/DB00001")
     assert out["drug_chunks"][0]["props"]["text"] == "DrugBank prose"
     claims = {c["props"]["key"]: c["props"] for c in out["claims"]}

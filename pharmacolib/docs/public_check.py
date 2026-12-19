@@ -39,6 +39,7 @@ MARKERS = (
     '<span class="chip mut">investigational</span>',
     '<span class="chip mut">illicit</span>',
     '<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></small></p>',
+    '<a href="https://go.drugbank.com/releases/latest">DrugBank licence</a>, not for redistribution',
 )
 # Generated content only: the authored pages (LICENSE, notices, CONTRIBUTING) name DrugBank to
 # say what is left out.

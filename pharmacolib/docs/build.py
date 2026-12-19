@@ -816,7 +816,8 @@ def _render_about(a: Artifacts) -> str:
     url = "https://go.drugbank.com/drugs/" + str(dbid) if dbid else "https://go.drugbank.com"
     label = "DrugBank " + str(dbid) if dbid else "DrugBank"
     L += [f'<p><small>Source: <a href="{_attr(url)}">{html.escape(label)}</a> · '
-          '<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></small></p>', ""]
+          '<a href="https://go.drugbank.com/releases/latest">DrugBank licence</a>, not for '
+          'redistribution</small></p>', ""]
     return "\n".join(L)
 
 

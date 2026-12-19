@@ -117,7 +117,8 @@ shared data, not credentials; share licensed sources only as their terms permit.
 
 Drug pages preserve existing `drug_about` summaries with their model/source labels.
 Without a summary, the renderer falls back to attributed DrugBank descriptions/indications
-(CC BY-NC 4.0), then to the first paragraph of a cached Wikipedia introduction or a cached
+(DrugBank's licence, which does not allow redistribution: local build only, never in the public
+build), then to the first paragraph of a cached Wikipedia introduction or a cached
 English Wikidata description. Wiki passages include source links and attribution
 (Wikipedia: CC BY-SA 4.0; Wikidata: CC0). No network requests or LLM calls run during rendering.
 

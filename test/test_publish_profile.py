@@ -151,7 +151,7 @@ def test_patch_knowledge_keeps_open_passages_and_rebuilds_the_index(public, tmp_
     db = data / "knowledge-0.sqlite"
     c = sqlite3.connect(db)
     c.executescript(SCHEMA)
-    rows = [(1, "x", "drugbank", "description", None, "t", "DrugBank prose about x", "DrugBank", None, "CC BY-NC 4.0"),
+    rows = [(1, "x", "drugbank", "description", None, "t", "DrugBank prose about x", "DrugBank", None, "DrugBank licence (no redistribution)"),
             (2, "x", "abstract", "s1", None, "t", "open abstract about x", "s1", None, "cc-by"),
             (3, "x", "abstract", "s2", None, "t", "closed abstract about x", "s2", None, "unknown")]
     c.executemany("INSERT INTO passage VALUES (?,?,?,?,?,?,?,?,?,?)", rows)

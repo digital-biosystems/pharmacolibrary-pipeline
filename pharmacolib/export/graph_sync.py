@@ -71,7 +71,8 @@ nearest passages with their paper or source, drugs and the parameters they suppo
 LICENCES. Paper Chunk, Table and Figure nodes carry the paper's licence and `open_text` (a CC
 licence or public domain). Unknown counts as closed: publish only open_text, and send closed
 text to an outside service only where that service already receives it (--embed --open-only
-sends open text alone). DrugBank passages are CC BY-NC 4.0, ClinPGx ones CC BY-SA 4.0.
+sends open text alone). DrugBank passages are under DrugBank's licence (no redistribution),
+ClinPGx ones CC BY-SA 4.0.
 
 OTHER TEXT. DrugBank's prose fields, cut into passages as export.knowledge_sqlite cuts them
 (an about-sentence based on a DrugBank field CITES_TEXT that field's passages). ClinPGx
@@ -201,7 +202,7 @@ SCREEN_FILES = (("_pk_relevance.yaml", "pk"), ("_pd_relevance.yaml", "pd"),
                 ("_screenpgx.yaml", "pgx_screen"))
 # inputs whose (path, size, mtime) decide whether a drug is stale
 HASHED = ("manifest.yaml", "sources", "papers", "extracted", "models", "sim")
-DRUGBANK_LICENSE = "CC BY-NC 4.0"
+DRUGBANK_LICENSE = ksql.DRUGBANK_LICENSE
 CLINPGX_LICENSE = "CC BY-SA 4.0"
 TEI = "{http://www.tei-c.org/ns/1.0}"
 FIGURE_RE = re.compile(r"_figure_(\d+)\.png$")

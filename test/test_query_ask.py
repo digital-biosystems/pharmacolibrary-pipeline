@@ -375,7 +375,7 @@ def knowledge(tmp_path_factory):
     c.executemany("INSERT INTO passage VALUES (?,?,?,?,?,?,?,?,?,?)", [
         (1, "drug_clopidogrel", "drugbank", "mechanism_of_action", None, "clopidogrel — mechanism of action",
          "Clopidogrel is a prodrug; its active metabolite irreversibly blocks the P2Y12 receptor.",
-         "DrugBank DB00758", "https://go.drugbank.com/drugs/DB00758", "CC BY-NC 4.0"),
+         "DrugBank DB00758", "https://go.drugbank.com/drugs/DB00758", "DrugBank licence (no redistribution)"),
         (2, "drug_clopidogrel", "guideline", "CPIC", "CYP2C19", "Annotation of CPIC Guideline for clopidogrel and CYP2C19",
          "CPIC recommends an alternative antiplatelet therapy for CYP2C19 poor or intermediate metabolizers.",
          "ClinPGx PA166104948", "https://www.clinpgx.org/guidelineAnnotation/PA166104948", "CC BY-SA 4.0"),
@@ -384,16 +384,16 @@ def knowledge(tmp_path_factory):
          "Jung 2024, PMID 1", "https://pubmed.ncbi.nlm.nih.gov/1", "cc-by"),
         (4, "drug_metformin", "drugbank", "metabolism", None, "metformin — metabolism",
          "Metformin is excreted unchanged in the urine and does not undergo hepatic metabolism.",
-         "DrugBank DB00331", "https://go.drugbank.com/drugs/DB00331", "CC BY-NC 4.0"),
+         "DrugBank DB00331", "https://go.drugbank.com/drugs/DB00331", "DrugBank licence (no redistribution)"),
         (5, "drug_metformin", "drugbank", "clearance", None, "metformin — clearance",
          "Renal clearance is approximately 3.5 times greater than creatinine clearance.",
-         "DrugBank DB00331", "https://go.drugbank.com/drugs/DB00331", "CC BY-NC 4.0"),
+         "DrugBank DB00331", "https://go.drugbank.com/drugs/DB00331", "DrugBank licence (no redistribution)"),
         (6, "drug_metformin", "drugbank", "description", None, "metformin — description",
          "Metformin is a biguanide used as first-line therapy in type 2 diabetes.",
-         "DrugBank DB00331", "https://go.drugbank.com/drugs/DB00331", "CC BY-NC 4.0"),
+         "DrugBank DB00331", "https://go.drugbank.com/drugs/DB00331", "DrugBank licence (no redistribution)"),
         (7, "drug_metformin", "drugbank", "indication", None, "metformin — indication",
          "Indicated to improve glycemic control in adults and children with type 2 diabetes mellitus.",
-         "DrugBank DB00331", "https://go.drugbank.com/drugs/DB00331", "CC BY-NC 4.0"),
+         "DrugBank DB00331", "https://go.drugbank.com/drugs/DB00331", "DrugBank licence (no redistribution)"),
     ])
     c.execute("INSERT INTO passage_fts(docid, title, text) SELECT id, title, text FROM passage")
     c.commit()

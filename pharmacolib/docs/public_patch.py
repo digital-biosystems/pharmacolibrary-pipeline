@@ -51,7 +51,10 @@ _CHIPS = re.compile(r' ?<span class="chip (?:bad|mut)">(?:withdrawn \(DrugBank\)
                     r'illicit)</span>')
 _ABOUT_DRUGBANK = ("DrugBank's routes and dosage forms",
                    '<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>'
-                   '</small></p>')
+                   '</small></p>',
+                   # the footer local builds write since 2026-12-19
+                   '<a href="https://go.drugbank.com/releases/latest">DrugBank licence</a>, not for '
+                   'redistribution')
 _SITES_DRUGBANK = ("| DrugBank actor |", "| DrugBank ADME |",
                    "Tissue mappings from DrugBank molecular actors")
 

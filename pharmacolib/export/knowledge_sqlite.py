@@ -19,7 +19,8 @@ WHAT IS IN IT (only for the drugs the query database holds)
 
     drugbank   description, indication, mechanism, pharmacodynamics, absorption, metabolism,
                half-life, volume of distribution, clearance, protein binding
-               (sources/drugbank.yaml; DrugBank, CC BY-NC 4.0 — attributed per passage)
+               (sources/drugbank.yaml; DrugBank's licence, not redistributable — attributed per
+               passage; local build only)
     guideline  CPIC / DPWG / ... guideline annotations (ClinPGx, CC BY-SA 4.0)
     clinical   ClinPGx clinical annotations, evidence level 1A-2B, with the per-genotype text
     abstract   the abstract of every paper an extracted record came from (PubMed)
@@ -51,6 +52,11 @@ from pathlib import Path
 import yaml
 
 from pharmacolib import paths
+
+# the `license` of a DrugBank passage: the full database is under DrugBank's own licence
+# (https://go.drugbank.com/releases/latest), which does not allow redistribution; only the local
+# build holds these passages
+DRUGBANK_LICENSE = "DrugBank licence (no redistribution)"
 
 SCHEMA = """
 CREATE TABLE passage (
@@ -267,7 +273,7 @@ def build(out_path: Path, kb_db: Path) -> dict:
             for i, chunk in enumerate(_chunks(text)):
                 rows.append((slug, "drugbank", key, None, f"{name} — {label}", chunk,
                              f"DrugBank {dbid}" if dbid else "DrugBank",
-                             f"https://go.drugbank.com/drugs/{dbid}" if dbid else None, "CC BY-NC 4.0"))
+                             f"https://go.drugbank.com/drugs/{dbid}" if dbid else None, DRUGBANK_LICENSE))
 
     names = _clinpgx_names(kb)
     for row in list(_guidelines(names)) + list(_clinical(names)):
