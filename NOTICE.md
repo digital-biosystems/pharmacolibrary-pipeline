@@ -1,7 +1,24 @@
 # Notice: third-party inputs, tools and outputs
 
-The code in this repository is licensed under the BSD 3-Clause License (see `LICENSE`). The few
-third-party files kept in the repository are listed in `LICENSE`.
+The code in this repository is licensed under the BSD 3-Clause License (see `LICENSE`), except
+the third-party files listed below, which keep their own terms.
+
+Authors: Tomáš Kulhánek (VITO; Charles University, First Faculty of Medicine); Gökhan Ertaylan,
+Simon Denil, Burakcan Izmirli (VITO).
+
+## Third-party files in this repository
+
+| Path | Source | Terms |
+|---|---|---|
+| `third_party/units_normalization/` | https://github.com/v-smith/PKTab_Parser_and_RE, with the local changes its `README.md` lists | MIT, Copyright (c) 2025 Vicky Smith; see its `LICENSE.txt` |
+| `data/inputs/pk_ontology/pk_parameters.csv` | derived from https://github.com/v-smith/PK_Parameter_Entity_Linking | MIT, Copyright (c) 2025 Vicky Smith; the licence text and our changes are in its `LICENSE` |
+| `data/inputs/pk_ontology/pd_endpoints.csv` | carries LOINC codes and NCI Thesaurus codes | LOINC licence, https://loinc.org/license/; NCI Thesaurus CC BY 4.0. Credits in its `README.md` |
+| `data/inputs/drug_groups.yaml`, `data/inputs/drug_classes.yaml` | built from the WHO ATC/DDD Index: ATC codes, the ATC grouping of substances and the WHO class names | WHO Collaborating Centre for Drug Statistics Methodology, Oslo, https://atcddd.fhi.no/copyright_disclaimer/: reference the Centre; no copying or distribution for commercial purposes; no changes to the classification. Not covered by the BSD licence |
+| `data/inputs/eu_market_panel.yaml` | a list of drug names selected with the WHO DDD and DrugBank's approved and withdrawn groups (the file names its rule) | the selection reflects the WHO terms above and DrugBank's licence, https://go.drugbank.com/releases/latest. It holds names and counts only, no DrugBank text or fields. Not covered by the BSD licence |
+| `data/inputs/toxin_groups.yaml` | toxins grouped by their T3DB category, http://www.t3db.ca/ | T3DB: free for non-commercial use, with attribution. Not covered by the BSD licence |
+
+Anyone who regenerates these files from their sources (`pharmacolib.drug_groups --build`,
+`pharmacolib.eu_market`) gets them under the same source terms.
 
 The pipeline also reads data and runs tools that are **not** part of this repository. Each has
 its own terms. Anyone who runs the pipeline must get these inputs and tools themselves, under

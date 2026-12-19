@@ -6,11 +6,13 @@ gitignored knowledgebase instead.
 
 | Location | Contents | Git policy |
 |---|---|---|
-| `data/inputs/` | Ontologies, PGx reference, panels/groups and the WHO ATC scraper (its CSV snapshots in `atc_codes/output/` are regenerated, not tracked) | Tracked |
+| `data/inputs/` | Ontologies, PGx reference, panels and groups (the WHO ATC CSV snapshots that `pharmacolib.inputs.who_atc` writes are regenerated, not tracked; see `NOTICE.md` for the files built from third-party data) | Tracked |
 | `knowledgebase/inputs/` | DrugBank, EMA, ClinPGx, T3DB, PubChem and upstream anatomogram downloads | Ignored with the KB |
 | `data/adme/` | LLM-derived site annotations, rebuilt by `pharmacolib.adme_text_llm` | Whole directory ignored |
 | `data/runs/*.json`, `data/runs/.*`, `data/runs/findings/` and the one-off analysis folders | Per-machine run records, queues, findings bundles, census and re-run reports | Ignored |
-| `data/runs/cloudflare_hosts.yaml` | Hosts behind a Cloudflare check | Tracked |
+| `data/runs/cloudflare_hosts.yaml` | Hosts behind a Cloudflare check, per checkout | Ignored |
+| `data/_templates/`, `data/graph_export/` | Diagram cache (`export.diagram --templates`); language-model rewrites of figure titles for the local graph export | Whole directories ignored |
+| `data/benchmarks/history*.jsonl` | Benchmark histories every machine appends to (`merge=union`) | Tracked |
 | `data/rag/`, `data/derived/` | Rebuildable indexes and parsed caches | Whole directories ignored |
 | `data/runs/traces/` | Trace events and rendered reports | Whole directory ignored |
 | `data/runs/.hosts/`, `.job-locks/`, `.watch/`, `.runtime/`, `.tmp/` | Machine-local locks, watcher state, queue stop flags, atomic-write scratch | Whole directories ignored |

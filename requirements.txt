@@ -17,6 +17,9 @@ pdfplumber
 pymupdf
 Pillow
 requests
+beautifulsoup4           # inputs/who_atc.py, inputs/fda_ddi.py: HTML tables
+lxml
+scipy
 pyyaml
 simplesbml   # optional: SBML export (export.sbml); pulls python-libsbml
 neo4j        # optional: export.neo4j and the evidence graph (export.graph_sync), only with a configured graph

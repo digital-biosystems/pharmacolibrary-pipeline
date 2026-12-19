@@ -39,8 +39,8 @@ topics swap via `config/prompts.yaml`; the code does not fork.
 | `pharmacolib/` | the pipeline package — run steps as `python -m pharmacolib.<module>` |
 | `knowledgebase/` | the canonical store (gitignored): `drugs/`, `drugs_non_atc/`, `toxins/`, plus derived views |
 | `knowledgebase/inputs/` | shared bulk downloads: DrugBank, EMA, ClinPGx, T3DB, PubChem and anatomogram sources |
-| `data/inputs/` | tracked ontologies, panel definitions and the ATC scraper (WHO snapshots are regenerated) |
-| `data/runs/` | per-checkout run summaries and scheduler state, ignored by Git except for `cloudflare_hosts.yaml` |
+| `data/inputs/` | tracked ontologies, panel definitions and groups (WHO ATC snapshots from `pharmacolib.inputs.who_atc` are regenerated, not tracked) |
+| `data/runs/` | per-checkout run summaries, scheduler state and the hosts behind a Cloudflare check, all ignored by Git |
 | `scripts/runs/dg/` | group runs: `dg.sh <group>` starts one drug (`dg-*`) or toxin (`tg-*`) group, `dg.sh --list` lists them |
 | `data/truth/`, `pharmacolib/evaluation/`, `scripts/eval/` | curated ground truth, scorers, the regression gate and the benchmark launchers |
 | `docs/` | docsify site rendered deterministically from the KB |
@@ -221,10 +221,11 @@ Open <http://127.0.0.1:8765>. Details and shared-access precautions are in
 
 ## Licence
 
-BSD 3-Clause, see [`LICENSE`](LICENSE). `third_party/units_normalization` is MIT-licensed code
-by its original author (`third_party/units_normalization/LICENSE.txt`), and the parameter ontology in
-`data/inputs/pk_ontology` is derived from an MIT-licensed ontology (`data/inputs/pk_ontology/LICENSE`;
-LOINC and NCI Thesaurus credits are in its README). The WHO ATC/DDD index
-(`data/inputs/atc_codes`) is the property of the WHO Collaborating Centre for Drug Statistics
-Methodology and is used under its terms; the DrugBank, ClinPGx and other downloads stay under
-their own licences and are never part of this repository.
+BSD 3-Clause, see [`LICENSE`](LICENSE), except the third-party files that [`NOTICE.md`](NOTICE.md)
+lists: `third_party/units_normalization` and the parameter ontology in `data/inputs/pk_ontology`
+(MIT, with LOINC and NCI Thesaurus credits in its README), and four data files built from the
+WHO ATC/DDD Index, DrugBank's drug groups and T3DB's categories (`drug_groups.yaml`,
+`drug_classes.yaml`, `eu_market_panel.yaml`, `toxin_groups.yaml`), which keep their sources'
+non-commercial terms. `NOTICE.md` also lists the data and tools the pipeline uses but does not
+include: the WHO ATC/DDD index, DrugBank, ClinPGx and the other downloads stay under their own
+licences and are never part of this repository.

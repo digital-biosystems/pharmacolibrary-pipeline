@@ -2,8 +2,8 @@
 # Download the Open Systems Pharmacology reference .pkml files that REFERENCE.md annotates.
 #
 # They are NOT vendored into this repo: MoBi / OSPSuite.Core / OSPSuite-R are GPLv2
-# (plus clarifying addendum) and this repo carries no license file yet, so redistributing
-# their data files is a decision that has not been made. Fetch them locally instead.
+# (plus clarifying addendum) and this repository is BSD 3-Clause, so their data files are not
+# redistributed here. Fetch them locally instead.
 #
 # Usage: scripts-style, from the repo root
 #   bash pharmacolib/export/templates/pkml/fetch_reference.sh [dest_dir]

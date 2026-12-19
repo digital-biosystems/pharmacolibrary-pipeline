@@ -1,8 +1,8 @@
 # Model diagram templates
 
 This directory is the version-controlled diagram resource for the engineering/export
-and documentation pipeline. Keep these files in `pharmacolibrary-dev`, not solely in
-a generated knowledgebase cache.
+and documentation pipeline. Keep these files in this repository, not solely in a
+generated knowledgebase cache.
 
 ## Resources
 
@@ -31,8 +31,8 @@ python -m pharmacolib.export.diagram --templates
 ```
 
 The cache location is `data/_templates/svg` in the repository (`paths.TEMPLATES_SVG`), so it
-does not depend on the configured knowledgebase. It is generated data, not the only copy of
-the templates.
+does not depend on the configured knowledgebase. It is generated data, ignored by Git, not the
+only copy of the templates.
 
 ## Updating templates
 

@@ -131,8 +131,9 @@ def test_whole_directories_ignored_without_hiding_authored_data(tmp_path):
                "data/runs/.runtime/dg-queue-stop", "data/runs/.tmp/ddd.json.tmp",
                "data/derived/future-format.txt", "data/rag/future-format.txt",
                "data/runs/ddd.json", "data/runs/findings/ddd.md", "data/runs/.dg-queue-x.txt",
-               "data/eval/query_chat/none.json"]
-    tracked = ["data/inputs/pk_ontology/pk_parameters.csv", "data/runs/cloudflare_hosts.yaml",
+               "data/eval/query_chat/none.json", "data/runs/cloudflare_hosts.yaml",
+               "data/_templates/svg/PK_1C.svg", "data/graph_export/figure_wording.jsonl"]
+    tracked = ["data/inputs/pk_ontology/pk_parameters.csv", "data/benchmarks/history.jsonl",
                "scripts/data/PUBCHEM.md"]
     # the repository's rules in a scratch repository: in a checkout where knowledgebase/ is a
     # symlink to an external drive, git refuses a path "beyond a symbolic link"

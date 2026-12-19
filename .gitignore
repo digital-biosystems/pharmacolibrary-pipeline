@@ -177,3 +177,13 @@ benchmark-*/
 /data/adme/
 # ad-hoc re-run lists are per machine
 /data/inputs/drug_groups_rerun.yaml
+
+# Per-checkout caches and run state, rebuilt or rewritten by the pipeline (untracked 2026-12-19):
+#   the diagram cache (python -m pharmacolib.export.diagram --templates), the hosts behind a
+#   Cloudflare check (literature/download.py), the language-model rewrites of figure titles for
+#   the local graph export (export/figure_wording.py), and one-off run reports and scripts.
+/data/_templates/
+/data/runs/cloudflare_hosts.yaml
+/data/runs/dg-compare.py
+/data/benchmarks/oa_truth_candidates.md
+/data/graph_export/
