@@ -20,6 +20,10 @@ Simon Denil, Burakcan Izmirli (VITO).
 Anyone who regenerates these files from their sources (`pharmacolib.drug_groups --build`,
 `pharmacolib.eu_market`) gets them under the same source terms.
 
+These terms apply to these files in every commit of this repository's history, including the
+commits made before this list existed, whose `LICENSE` named the BSD 3-Clause License for all
+files.
+
 The pipeline also reads data and runs tools that are **not** part of this repository. Each has
 its own terms. Anyone who runs the pipeline must get these inputs and tools themselves, under
 their terms. Some outputs carry those terms too. This file lists them.

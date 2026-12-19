@@ -58,7 +58,7 @@ def _read(f: Path) -> str:
 
 
 def is_legacy(text: str) -> bool:
-    return (pm.GPT_MARK in text or GENERATED_2025 in text) and pm.MARK not in text
+    return (pm.GPT_MARK in text or GENERATED_2025 in text) and not pm.has_mark(text)
 
 
 def read_keep(lib: Path) -> set[str]:

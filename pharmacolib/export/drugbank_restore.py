@@ -19,7 +19,7 @@ drug folder by its `drugbank_id`:
     python drugbank_restore.py --xml "full database.xml" --kb knowledgebase
     python drugbank_restore.py --xml drugbank_all_full_database.xml.zip --kb knowledgebase --dry-run
 
-Inside a pharmacolibrary-dev checkout run it as `python -m pharmacolib.export.drugbank_restore`;
+Inside a checkout of the Pharmacolibrary pipeline run it as `python -m pharmacolib.export.drugbank_restore`;
 `--kb` then defaults to the configured knowledge base and `--xml` to its DrugBank input, and
 `--sources` also writes `sources/drugbank.yaml` and `sources/drugbank.xml` exactly as `build_kb`
 does. A full `build_kb` run does all of this too; this script is for a knowledge base unpacked
@@ -169,7 +169,7 @@ def drug_dirs(kb: Path):
 
 
 def _write_sources(d: Path, elem) -> None:
-    """sources/drugbank.yaml and .xml as build_kb writes them (needs pharmacolibrary-dev)."""
+    """sources/drugbank.yaml and .xml as build_kb writes them (needs the pipeline checkout)."""
     from pharmacolib import build_kb as bk
     drug = bk._parse_db_drug(elem)
     raw = bk._drugbank_raw_xml(elem)
@@ -199,7 +199,7 @@ def main(argv=None) -> int:
     ap.add_argument("--drug", action="append", default=[],
                     help="only this drug folder (drug_x or x); repeatable")
     ap.add_argument("--sources", action="store_true",
-                    help="also write sources/drugbank.yaml and .xml (pharmacolibrary-dev only)")
+                    help="also write sources/drugbank.yaml and .xml (in a pipeline checkout only)")
     ap.add_argument("--dry-run", action="store_true", help="report, write nothing")
     a = ap.parse_args(argv)
     if not a.xml.is_file():
@@ -208,7 +208,7 @@ def main(argv=None) -> int:
         try:
             import pharmacolib.build_kb  # noqa: F401
         except ImportError:
-            ap.error("--sources needs a pharmacolibrary-dev checkout")
+            ap.error("--sources needs a checkout of the Pharmacolibrary pipeline")
 
     only = {x if x.startswith("drug_") else "drug_" + x for x in a.drug}
     by_id: dict[str, list[Path]] = {}
